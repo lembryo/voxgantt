@@ -336,6 +336,7 @@
     flex: none;
     align-items: center;
     justify-content: center;
+    gap: 4px;
     height: var(--_events-height);
     border-top: 1px solid var(--_color-border);
     color: var(--_color-muted);
@@ -461,7 +462,7 @@
     font-weight: 700;
 }
 
-/* ---------- 行事 ---------- */
+/* ---------- イベント ---------- */
 
 .vox-gantt-events {
     height: var(--_events-height);
@@ -635,6 +636,16 @@
     opacity: 1;
 }
 
+/* 編集できない行の印。つかみの場所に、いつも出しておく。 */
+.vox-gantt-row .vox-gantt-grip[data-locked] {
+    opacity: 0.7;
+}
+
+.vox-gantt-grip[data-locked] .vox-gantt-icon {
+    width: 13px;
+    height: 13px;
+}
+
 .vox-gantt-indent {
     flex: none;
 }
@@ -730,6 +741,11 @@
     background: var(--_color-bg);
     font: inherit;
     font-weight: 400;
+}
+
+/* 入力中は、欄の端に重なるボタンを隠す。 */
+.vox-gantt-inline-input ~ .vox-gantt-row-menu {
+    display: none;
 }
 
 .vox-gantt-inline-input[aria-invalid] {
@@ -860,7 +876,8 @@
     align-items: center;
     width: 100%;
     height: 100%;
-    overflow: hidden;
+    /* hidden にすると中の sticky が効かなくなる。 */
+    overflow: clip;
     border-radius: var(--_radius);
     background: var(--_bar-color);
 }
@@ -875,14 +892,41 @@
     border-bottom-right-radius: 0;
 }
 
+/* 長いバーの始まりが画面の外にあっても、見えている側に文字を残す。 */
 .vox-gantt-bar-label {
-    position: relative;
+    position: sticky;
+    left: var(--_table-width);
     min-width: 0;
     padding: 0 8px;
     overflow: hidden;
     font-size: 0.88em;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.vox-gantt-bar-lock {
+    position: sticky;
+    left: calc(var(--_table-width) + 6px);
+    flex: none;
+    margin-left: 6px;
+}
+
+.vox-gantt-bar-lock .vox-gantt-icon {
+    width: 11px;
+    height: 11px;
+}
+
+.vox-gantt-bar-lock + .vox-gantt-bar-label {
+    left: calc(var(--_table-width) + 17px);
+    padding-left: 4px;
+}
+
+/* 印（ひし形）は小さいので、中央に重ねる。 */
+.vox-gantt-bar[data-variant="milestone"] .vox-gantt-bar-lock {
+    position: absolute;
+    left: calc(50% - 5.5px);
+    margin: 0;
+    color: var(--_color-bar-fg);
 }
 
 .vox-gantt-bar-progress {

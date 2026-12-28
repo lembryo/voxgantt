@@ -11,6 +11,23 @@ const bundledLicense = () => {
 }
 
 /**
+ * 画面の部品だけを client に分け、"use client" を付ける。
+ * 全体に付けると、日付や差分の関数をサーバー側で呼べなくなる。
+ */
+const output = (format: "es" | "cjs", extension: string) => ({
+    format,
+    entryFileNames: `[name].${extension}`,
+    chunkFileNames: `[name].${extension}`,
+    banner: (chunk: { name: string }) => (chunk.name === "client" ? '"use client";' : ""),
+    codeSplitting: {
+        groups: [
+            { name: "core", test: /src[\\/](model[\\/]|labels)/, priority: 1 },
+            { name: "client", test: /src[\\/](VoxGantt|components|engine|hooks)/ },
+        ],
+    },
+})
+
+/**
  * - `vite build`                    React から使う版。React は同梱しない
  * - `vite build --mode standalone`  React を同梱し、script タグだけで使える版
  */
@@ -38,11 +55,12 @@ export default defineConfig(({ mode }) => {
             sourcemap: true,
             lib: {
                 entry: "src/index.ts",
-                formats: ["es", "cjs"],
-                fileName: (format) => (format === "es" ? "index.js" : "index.cjs"),
                 cssFileName: "voxgantt",
             },
-            rolldownOptions: { external: ["react", "react-dom", "react/jsx-runtime"] },
+            rolldownOptions: {
+                external: ["react", "react-dom", "react/jsx-runtime"],
+                output: [output("es", "js"), output("cjs", "cjs")],
+            },
         },
     }
 })

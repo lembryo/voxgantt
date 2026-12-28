@@ -40,6 +40,10 @@ export const upsert = <T extends Entity>(list: T[], item: T): T[] => {
 
 const treeTasks = (tree: TaskTree): GanttTask[] => tree.nodes.map(({ task }) => task)
 
+/** 同じ id が先にあるため、画面に出ていない行。並べ直すときに失わないよう、末尾に残す。 */
+const hiddenTasks = (data: GanttData, tree: TaskTree): GanttTask[] =>
+    data.tasks.filter((task) => tree.byId.get(task.id)?.task !== task)
+
 /** tasks（親の直後に子が続く並び）の、target の前・後・最後の子の位置に block を入れる。 */
 const insertBlock = (
     tree: TaskTree,
@@ -76,7 +80,8 @@ export const insertTask = (
     }
     const { targetId, position } = place
     const added = withParent(task, parentFor(tree, targetId, position))
-    return { ...data, tasks: insertBlock(tree, treeTasks(tree), [added], targetId, position) }
+    const tasks = insertBlock(tree, treeTasks(tree), [added], targetId, position)
+    return { ...data, tasks: [...tasks, ...hiddenTasks(data, tree)] }
 }
 
 /** 行を子孫ごと移す。自分や子孫の中へは移せない。 */
@@ -95,10 +100,14 @@ export const moveTask = (
     const before = treeTasks(tree)
     const rest = before.filter((task) => !moving.has(task.id))
     const tasks = insertBlock(tree, rest, [moved, ...children], targetId, position)
-    return tasks.every((task, i) => task === before[i]) ? data : { ...data, tasks }
+    if (tasks.every((task, i) => task === before[i])) return data
+    return { ...data, tasks: [...tasks, ...hiddenTasks(data, tree)] }
 }
 
-/** 行を、子孫・そのバー・内側どうしの矢印ごと複製し、元の直後に置く。 */
+/**
+ * 行を、子孫・そのバー・内側どうしの矢印ごと複製し、元の直後に置く。
+ * 編集禁止は写さない。写すと、名前を変えることも消すこともできない行ができてしまう。
+ */
 export const duplicateTask = (
     data: GanttData,
     tree: TaskTree,
@@ -111,8 +120,9 @@ export const duplicateTask = (
     const taskIds = new Map(nodes.map(({ task }) => [task.id, createId("task")]))
     const newId = taskIds.get(id) as string
     const copies = nodes.map(({ task }): GanttTask => {
-        const copy = { ...task, id: taskIds.get(task.id) as string }
-        if (task.id === id) return { ...copy, name }
+        const id = taskIds.get(task.id) as string
+        const copy = compact({ ...task, id, readOnly: undefined })
+        if (id === newId) return { ...copy, name }
         return { ...copy, parentId: taskIds.get(task.parentId as string) }
     })
     const barIds = new Map<string, string>()
@@ -121,7 +131,7 @@ export const duplicateTask = (
         if (taskId === undefined) return []
         const barId = createId("bar")
         barIds.set(bar.id, barId)
-        return [{ ...bar, id: barId, taskId }]
+        return [compact({ ...bar, id: barId, taskId, readOnly: undefined })]
     })
     const links = (data.links ?? []).flatMap((link) => {
         const from = barIds.get(link.from)
@@ -132,7 +142,10 @@ export const duplicateTask = (
         id: newId,
         data: {
             ...data,
-            tasks: insertBlock(tree, treeTasks(tree), copies, id, "after"),
+            tasks: [
+                ...insertBlock(tree, treeTasks(tree), copies, id, "after"),
+                ...hiddenTasks(data, tree),
+            ],
             bars: [...data.bars, ...bars],
             ...(data.links && { links: [...data.links, ...links] }),
         },

@@ -25,7 +25,7 @@ export type BarRect = Rect & { clippedStart: boolean; clippedEnd: boolean }
 const LANE_GAP = 4
 const MIN_BAR_WIDTH = 5
 
-/** 行を上から積む。重なるバーのある行は、段がすべて入る高さにする。 */
+/** 行を上から積む。どの行も、バーがすべて入る高さにする。 */
 export const layoutRows = (
     nodes: TaskNode[],
     bars: BarIndex | null,
@@ -35,7 +35,7 @@ export const layoutRows = (
     let top = 0
     const rows = nodes.map((node, index): Row => {
         const lanes = bars?.byTask.get(node.task.id)?.lanes ?? 1
-        const needed = lanes > 1 ? lanes * (barHeight + LANE_GAP) + LANE_GAP : 0
+        const needed = lanes > 1 ? lanes * (barHeight + LANE_GAP) + LANE_GAP : barHeight
         const row = { node, index, top, height: Math.max(rowHeight, needed), lanes }
         byId.set(node.task.id, row)
         top += row.height

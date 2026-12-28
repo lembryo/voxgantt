@@ -5,7 +5,7 @@ import { createFormatter, type DateFormatter } from "../model/format"
 import { layoutRows, type RowLayout } from "../model/layout"
 import { DEFAULT_LINK_TYPES } from "../model/links"
 import { buildTimeline, type DayRange, type Snap, type Timeline } from "../model/timeline"
-import { buildTree, visibleNodes, type TaskNode, type TaskTree } from "../model/tree"
+import { ancestorIds, buildTree, visibleNodes, type TaskNode, type TaskTree } from "../model/tree"
 import type {
     ColumnContext,
     GanttBar,
@@ -18,6 +18,7 @@ import type {
     GanttLinkType,
     GanttOptions,
     GanttScale,
+    GanttSelection,
     GanttTask,
 } from "../types"
 import { resolveColumns, type ResolvedColumn } from "./columns"
@@ -47,6 +48,10 @@ export type GanttView = OwnValues & {
     linkTypes: GanttLinkType[]
     canUndo: boolean
     canRedo: boolean
+    /** 自動で決めた期間の、最初のデータの日。データが無いか、開始日を渡されたら null。 */
+    firstDay: number | null
+    /** その操作を、対象によっては許すか。全体で止めているときは false。 */
+    offers: (feature: GanttFeatureName) => boolean
     /** その操作を許しているか。 */
     can: (feature: GanttFeatureName, target?: GanttFeatureTarget) => boolean
     dayKind: (day: number) => DayKind | undefined
@@ -75,6 +80,29 @@ const createCan =
         const rule = features[feature] ?? feature !== "barMoveRow"
         return typeof rule === "function" ? rule(target) : rule
     }
+
+/** 選んでいるものが見えないときは、見えている行に読み替える。見えないものを消させないため。 */
+const visibleSelection = (
+    requested: GanttSelection,
+    data: GanttData,
+    { tree, bars, layout, showBars }: Pick<GanttView, "tree" | "bars" | "layout" | "showBars">,
+): GanttSelection => {
+    if (!requested) return null
+    const { type, id } = requested
+    if (type === "link") {
+        const link = data.links?.find((item) => item.id === id)
+        const shown = (barId: string) => {
+            const placed = bars.byId.get(barId)
+            return placed !== undefined && layout.find(placed.bar.taskId) !== undefined
+        }
+        return link && showBars && shown(link.from) && shown(link.to) ? requested : null
+    }
+    const taskId = type === "bar" ? bars.byId.get(id)?.bar.taskId : id
+    if (taskId === undefined || !tree.byId.has(taskId)) return null
+    if (layout.find(taskId) && (type === "task" || showBars)) return requested
+    const row = [taskId, ...ancestorIds(tree, taskId)].find((rowId) => layout.find(rowId))
+    return row === undefined ? null : { type: "task", id: row }
+}
 
 /** データが占める期間。何も無ければ null。 */
 const dataRange = (
@@ -173,10 +201,10 @@ export const createViewBuilder = () => {
         const format = makeFormat(locale)
         const today = parseDay(options.today) ?? (parseDay(toDateString(new Date())) as number)
 
-        // 期間を渡されなければ、データの前後を月の区切りまで広げる。
-        // バーを後ろへ延ばせるよう、終わりには 1 か月の余裕を持たせる。
+        // 期間を渡されなければ、データの前後を月の区切りまで広げ、さらに 1 か月の余裕を持たせる。
+        // 端のバーも、ドラッグで外側へ動かせるようにするため。
         const extent = makeExtent(bars, data.events, guides)
-        const start = parseDay(options.startDate) ?? monthStart(extent?.start ?? today)
+        const start = parseDay(options.startDate) ?? monthStart(extent?.start ?? today, -1)
         const end =
             parseDay(options.endDate) ?? monthStart(Math.max(start, extent?.end ?? today), 2) - 1
 
@@ -195,14 +223,14 @@ export const createViewBuilder = () => {
         const holidays = makeHolidays(options.holidays ?? NONE)
         const weekend = options.weekend ?? WEEKEND
 
-        // 消えたものを選んだままにしない。
+        const layout = makeLayout(
+            makeVisible(tree, collapsed),
+            showBars ? bars : null,
+            options.rowHeight ?? 36,
+            options.barHeight ?? 20,
+        )
         const requested = options.selection === undefined ? state.selection : options.selection
-        const exists = {
-            task: (id: string) => tree.byId.has(id),
-            bar: (id: string) => bars.byId.has(id),
-            link: (id: string) => data.links?.some((link) => link.id === id) ?? false,
-        }
-        const selection = requested && exists[requested.type](requested.id) ? requested : null
+        const selection = visibleSelection(requested, data, { tree, bars, layout, showBars })
 
         const can = createCan(options)
         const { entries, canRedo } = state.history
@@ -222,12 +250,7 @@ export const createViewBuilder = () => {
             ranges,
             guides: makeGuides(guides),
             timeline,
-            layout: makeLayout(
-                makeVisible(tree, collapsed),
-                showBars ? bars : null,
-                options.rowHeight ?? 36,
-                options.barHeight ?? 20,
-            ),
+            layout,
             collapsed,
             columns: makeColumns(options.columns, labels, format),
             labels,
@@ -237,6 +260,10 @@ export const createViewBuilder = () => {
             linkTypes: options.linkTypes ?? DEFAULT_LINK_TYPES,
             canUndo: position > 0 && can("undo"),
             canRedo: canRedo && position >= 0 && position < entries.length - 1 && can("undo"),
+            firstDay: parseDay(options.startDate) === null ? (extent?.start ?? null) : null,
+            offers: (feature) =>
+                !options.readOnly &&
+                (options.features?.[feature] ?? feature !== "barMoveRow") !== false,
             can,
             dayKind: (day) => {
                 if (holidays.has(day)) return "holiday"
@@ -271,6 +298,10 @@ export const createViewBuilder = () => {
 export const taskOf = (view: GanttView, id: string | undefined): GanttTask | undefined =>
     id === undefined ? undefined : view.tree.byId.get(id)?.task
 
+/** その行やバーだけを編集禁止にしているか。全体が閲覧だけのときは、印を付けるまでもないので false。 */
+export const isLocked = (view: GanttView, task?: GanttTask, bar?: GanttBar): boolean =>
+    !view.options.readOnly && Boolean(task?.readOnly || bar?.readOnly)
+
 /** バーの説明。読み上げと吹き出しに使う。 */
 export const describeBar = (view: GanttView, bar: GanttBar): string => {
     const placed = view.bars.byId.get(bar.id)
@@ -282,6 +313,8 @@ export const describeBar = (view: GanttView, bar: GanttBar): string => {
             : `${format.full(placed.start)} – ${format.full(placed.end)}`)
     const progress =
         bar.progress === undefined ? undefined : `${labels.columnProgress} ${bar.progress}%`
-    const parts = [taskOf(view, bar.taskId)?.name, bar.label, dates, progress, bar.note]
+    const task = taskOf(view, bar.taskId)
+    const locked = isLocked(view, task, bar) && labels.locked
+    const parts = [task?.name, bar.label, dates, progress, bar.note, locked]
     return parts.filter(Boolean).join(", ")
 }

@@ -85,7 +85,8 @@ export const TaskTable = () => {
             onDoubleClick={onDoubleClick}
             onContextMenu={onContextMenu}
         >
-            {visibleRows(layout, viewport).map((row) => {
+            {/* 入力中の行は、画面の外へ出ても消さない。消すと、書きかけの文字が失われる。 */}
+            {visibleRows(layout, viewport, view.state.editing?.taskId).map((row) => {
                 const { id } = row.node.task
                 return (
                     <TaskRow
@@ -101,7 +102,7 @@ export const TaskTable = () => {
                     className="vox-gantt-drop-line"
                     style={{
                         top: drop.y,
-                        left: `calc(16px + var(--vox-indent, 16px) * ${drop.depth})`,
+                        left: `calc(16px + var(--_indent) * ${drop.depth})`,
                     }}
                 />
             )}

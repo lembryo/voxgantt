@@ -8,6 +8,7 @@ const PATHS = {
     redo: "M10 4l3 3-3 3M13 7H6.5a3 3 0 000 6H9",
     expand: "M4 6l4 4 4-4",
     collapse: "M4 10l4-4 4 4",
+    lock: "M4 7.5h8V13H4zM5.5 7.5V5.5a2.5 2.5 0 015 0v2",
     fullscreen: "M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3",
 } as const
 

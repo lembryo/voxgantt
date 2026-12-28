@@ -128,8 +128,19 @@ export const App = () =&gt; {
                 <p>操作のたびではなく、まとめて保存するなら <code>diffGanttData(保存済みのデータ, いまのデータ)</code> を使います。</p>
                 <h3>反映する前に確かめる</h3>
                 <p>
-                    <code>onBeforeChange</code> で <code>false</code> を返すと、その変更を取り消します。文字列を返すと、それを理由として画面に出し、取り消します。データを返すと、それに差し替えます。元に戻す・やり直すでは呼ばれません。
+                    <code>onBeforeChange</code> で、変更を断ったり、差し替えたりできます。元に戻す・やり直すでは呼ばれません。
                 </p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>返す値</th><th>動き</th></tr></thead>
+                        <tbody>
+                            <tr><td>何も返さない、<code>true</code></td><td>そのまま反映する</td></tr>
+                            <tr><td>文字列</td><td>取り消し、その文字列を理由として画面に出す</td></tr>
+                            <tr><td><code>false</code>、変更前のデータ（<code>change.previous</code>）</td><td>理由を出さずに取り消す</td></tr>
+                            <tr><td>ほかのデータ</td><td>そのデータに差し替える</td></tr>
+                        </tbody>
+                    </table>
+                </div>
                 <pre><code>onBeforeChange={(next, change) =&gt; {
     if (change.type === "bar.delete" &amp;&amp; isApproved(change.id)) return "承認済みのため、削除できません。"
 }}</code></pre>
@@ -150,7 +161,7 @@ export const App = () =&gt; {
     isTaskDayOff={(date, task) =&gt; task.data?.offDays?.includes(date)}
 /&gt;</code></pre>
                 <ul>
-                    <li><code>startDate</code> と <code>endDate</code> を省くと、データから決まります。最初の月の 1 日から、最後の日の翌月末までです。</li>
+                    <li><code>startDate</code> と <code>endDate</code> を省くと、データから決まります。最初の月の前の月の 1 日から、最後の日の翌月末までです。</li>
                     <li>月表示は 1 か月を 4 列（1・8・15・22 日から）に分けます。<code>columnsPerMonth</code> で 1 列か 2 列にできます。</li>
                     <li>週表示は <code>columnsPerWeek={2}</code> で、1 週間を前半 3 日と後半 4 日に分けられます。</li>
                     <li>ドラッグの刻みは 1 日です。<code>snap="column"</code> で目盛りの列に合わせます。</li>
@@ -198,16 +209,30 @@ export const App = () =&gt; {
                 </div>
                 <ul>
                     <li><code>color</code> の無いバーの色は、<code>className</code> を付けて <code>--vox-bar-color</code>（背景）と <code>--vox-bar-text</code>（文字）で変えられます。</li>
+                    <li><code>color</code> に <code>#rrggbb</code> か <code>#rgb</code> で色を渡すと、読みやすい文字の色を自動で選びます。ほかの書き方（<code>rgb()</code> や色の名前）では、文字の色は変わりません。</li>
                     <li>配色は <code>theme</code> で <code>"light"</code> <code>"dark"</code> <code>"system"</code>（既定）から選びます。</li>
                     <li>行・バー・矢印・イベントごとに <code>className</code> を付けられます。</li>
-                    <li>行とバーの高さは <code>rowHeight</code> と <code>barHeight</code>、列の幅は <code>columnWidth</code> で変えます。重なるバーのある行は、<code>rowHeight</code> より高くなります。</li>
+                    <li>行とバーの高さは <code>rowHeight</code> と <code>barHeight</code>、列の幅は <code>columnWidth</code> で変えます。バーが収まらない行は、<code>rowHeight</code> より高くなります。</li>
                     <li>文言は <code>labels</code> で 1 つずつ変えられます。日本語は <code>locale="ja"</code> です。</li>
                 </ul>
 
                 <h2 id="control">操作を制限する</h2>
                 <p>
-                    すべて止めるなら <code>readOnly</code> です。行やバーのデータに <code>readOnly: true</code> を付けると、それだけを止めます。操作ごとに選ぶなら <code>features</code> を使います。
+                    編集を止める方法は 3 つあります。どれか 1 つでも止めていれば、編集できません。
                 </p>
+                <ul>
+                    <li>すべて止める: <code>readOnly</code></li>
+                    <li>行やバーごとに止める: データに <code>readOnly: true</code></li>
+                    <li>操作ごとに止める: <code>features</code></li>
+                </ul>
+                <h3>行やバーごとに止める</h3>
+                <p>鍵の印が付き、それだけを変えられなくなります。</p>
+                <ul>
+                    <li>行に付けると、その行のバーも変えられません。子の行には効きません。</li>
+                    <li>複製、コピー、矢印、子の行を足すことはできます。複製やコピーでできたものは、編集できます。</li>
+                    <li>編集できない子孫やバーがある行は、消せません。</li>
+                </ul>
+                <h3>操作ごとに止める</h3>
                 <pre><code>&lt;VoxGantt features={{ taskDelete: false, linkCreate: false, barMoveRow: true }} /&gt;</code></pre>
                 <div class="table">
                     <table>
@@ -226,6 +251,7 @@ export const App = () =&gt; {
     features={{ barMove: ({ bar }) =&gt; bar?.data?.owner === me }}
     canMoveTask={(task, parent) =&gt; (task.parentId ?? null) === (parent?.id ?? null)} // 同じ親の中だけ
 /&gt;</code></pre>
+                <h3>受け付けない操作</h3>
                 <ul>
                     <li><code>allowOverlap={false}</code> で、同じ行の重なりを受け付けません。既定では、行を高くして段に分けます。</li>
                     <li>矢印は、つなぐと一周してしまうときと、同じ向きの矢印がもうあるときは引けません。</li>
@@ -313,6 +339,7 @@ export const App = () =&gt; {
                             <tr><td>バーの横の点をドラッグ</td><td>矢印を引く</td></tr>
                             <tr><td>バーをダブルクリック</td><td>編集画面を開く</td></tr>
                             <tr><td>行の左のつまみをドラッグ</td><td>並べ替える、階層を変える</td></tr>
+                            <tr><td>行の境目の「＋」</td><td>押した場所に行を足す。開いた親のすぐ下なら、最初の子になる</td></tr>
                             <tr><td>右クリック</td><td>メニュー（キーでは <kbd>Shift</kbd>+<kbd>F10</kbd>）</td></tr>
                             <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>行を選ぶ</td></tr>
                             <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>行を開く・バーへ移る、行をたたむ・親へ移る</td></tr>
@@ -321,12 +348,20 @@ export const App = () =&gt; {
                             <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>行を並べ替える</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>V</kbd></td><td>バーをコピー、選んだ行に貼る</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す。<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> か <kbd>Ctrl</kbd>+<kbd>Y</kbd> でやり直す</td></tr>
-                            <tr><td><kbd>Delete</kbd></td><td>選んだものを消す。行のときは確認する</td></tr>
-                            <tr><td><kbd>Esc</kbd></td><td>ドラッグをやめる、選択を外す、全画面から戻る</td></tr>
+                            <tr><td><kbd>Delete</kbd> <kbd>Backspace</kbd></td><td>選んだものを消す。行のときは確認する</td></tr>
+                            <tr><td><kbd>Esc</kbd></td><td>ドラッグや矢印をやめる、選択を外す、全画面から戻る</td></tr>
                         </tbody>
                     </table>
                 </div>
-                <p>Mac では <kbd>Ctrl</kbd> を <kbd>⌘</kbd> に読み替えます。タッチでは、バーに触れて選んでから動かします。空きマスのドラッグはスクロールになるので、バーはダブルタップで作ります。</p>
+                <p>Mac では <kbd>Ctrl</kbd> を <kbd>⌘</kbd> に読み替えます。</p>
+                <h3>キーだけで作る</h3>
+                <ul>
+                    <li>バー: 行を選んでメニューを開き、「バーを追加」を選びます。</li>
+                    <li>矢印: バーを選んでメニューを開き、「別のバーへ矢印を引く」を選びます。つなぐ先のバーへ移り、<kbd>Enter</kbd> を押します。</li>
+                    <li>イベント: 表の見出しの「＋」を押します。</li>
+                </ul>
+                <h3>タッチ</h3>
+                <p>バーは、触れて選んでから動かします。新しいバーは、空きマスを素早く 2 回触れて作ります。</p>
 
                 <h2 id="props">props の一覧</h2>
                 <p>どれも省略できます。型の正確な定義は、パッケージの型定義にあります。</p>
@@ -350,7 +385,7 @@ export const App = () =&gt; {
                         <thead><tr><th>名前</th><th>既定</th><th>内容</th></tr></thead>
                         <tbody>
                             <tr><td><code>startDate</code> <code>endDate</code></td><td>データから</td><td>表示する期間</td></tr>
-                            <tr><td><code>initialDate</code></td><td>今日</td><td>最初に見せる日</td></tr>
+                            <tr><td><code>initialDate</code></td><td>今日</td><td>最初に見せる日。今日が期間の外なら、最初のデータの日</td></tr>
                             <tr><td><code>today</code></td><td>利用者の時計</td><td>今日とみなす日</td></tr>
                             <tr><td><code>scale</code> <code>defaultScale</code></td><td><code>"day"</code></td><td><code>"day"</code> <code>"week"</code> <code>"month"</code>。<code>onScaleChange</code> で通知</td></tr>
                             <tr><td><code>weekStartsOn</code></td><td><code>1</code></td><td>週の始まり。0 が日曜</td></tr>

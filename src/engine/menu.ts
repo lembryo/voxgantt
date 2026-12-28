@@ -1,5 +1,6 @@
+import { fill } from "../labels"
 import { parseDay } from "../model/dates"
-import type { GanttMenuItem, GanttMenuTarget } from "../types"
+import type { GanttBar, GanttMenuItem, GanttMenuTarget } from "../types"
 import type { GanttActions } from "./actions"
 import { taskOf, type GanttView } from "./view"
 
@@ -14,6 +15,24 @@ const tidy = (entries: Entry[]): GanttMenuItem[] => {
         return i > 0 && next !== undefined && !("separator" in next)
     })
 }
+
+/** そのバーにつながる矢印を、1 本ずつ消す項目。 */
+const unlinkItems = (bar: GanttBar, view: GanttView, actions: GanttActions): GanttMenuItem[] =>
+    (view.data.links ?? []).flatMap((link): GanttMenuItem[] => {
+        const outgoing = link.from === bar.id
+        if (!outgoing && link.to !== bar.id) return []
+        const other = view.bars.byId.get(outgoing ? link.to : link.from)?.bar
+        if (!other) return []
+        const words = [outgoing ? "→" : "←", taskOf(view, other.taskId)?.name, other.label]
+        return [
+            {
+                id: `unlink:${link.id}`,
+                label: fill(view.labels.unlink, { name: words.filter(Boolean).join(" ") }),
+                danger: true,
+                onSelect: () => void actions.deleteLink(link.id),
+            },
+        ]
+    })
 
 const line = (id: string): GanttMenuItem => ({ id, separator: true })
 
@@ -56,6 +75,12 @@ export const defaultMenuItems = (
                 label: labels.insertBelow,
                 onSelect: () => actions.addTask({ targetId: id, position: "after" }),
             },
+            view.showBars &&
+                can("barCreate", { task }) && {
+                    id: "addBar",
+                    label: labels.addBar,
+                    onSelect: () => actions.addBar(id),
+                },
             can("taskDuplicate", { task }) && {
                 id: "duplicate",
                 label: labels.duplicate,
@@ -93,6 +118,13 @@ export const defaultMenuItems = (
                 shortcut: "Ctrl+C",
                 onSelect: () => actions.copyBar(bar.id),
             },
+            view.linkTypes.length > 0 &&
+                can("linkCreate", { task, bar }) && {
+                    id: "linkFrom",
+                    label: labels.linkFrom,
+                    onSelect: () => actions.startLink(bar.id),
+                },
+            ...(can("linkDelete") ? unlinkItems(bar, view, actions) : []),
             line("line-delete"),
             can("barDelete", { task, bar }) && {
                 id: "delete",

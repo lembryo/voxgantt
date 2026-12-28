@@ -1,7 +1,9 @@
 import type { ComponentType, CSSProperties } from "react"
 import { readableText } from "../../model/color"
 import type { BarRect } from "../../model/layout"
+import type { Side } from "../../model/links"
 import type { BarContentProps, GanttBar, GanttTask } from "../../types"
+import { Icon } from "../atoms/Icon"
 import { BarContent } from "./BarContent"
 
 type Props = {
@@ -22,7 +24,10 @@ type Props = {
     target?: "ok" | "blocked"
     movable?: boolean
     resizable?: boolean
-    linkable?: boolean
+    /** 矢印を引き出せる端。 */
+    dots?: Side[]
+    /** 編集禁止の印を付ける。 */
+    locked?: boolean
     Content?: ComponentType<BarContentProps>
 }
 
@@ -58,12 +63,18 @@ export const BarView = (props: Props) => {
             data-copied={props.copied || undefined}
             data-target={props.target}
             data-movable={props.movable || undefined}
+            data-locked={props.locked || undefined}
             data-clipped-start={rect.clippedStart || undefined}
             data-clipped-end={rect.clippedEnd || undefined}
         >
             <div className="vox-gantt-bar-body">
                 {progress > 0 && !bar.milestone && (
                     <div className="vox-gantt-bar-progress" style={{ width: `${progress}%` }} />
+                )}
+                {props.locked && (
+                    <span className="vox-gantt-bar-lock">
+                        <Icon name="lock" />
+                    </span>
                 )}
                 <Content bar={bar} task={task} label={label} />
             </div>
@@ -74,12 +85,9 @@ export const BarView = (props: Props) => {
                     <span className="vox-gantt-bar-edge" data-vox-edge="end" />
                 </>
             )}
-            {props.linkable && (
-                <>
-                    <span className="vox-gantt-bar-dot" data-vox-dot="start" />
-                    <span className="vox-gantt-bar-dot" data-vox-dot="end" />
-                </>
-            )}
+            {props.dots?.map((side) => (
+                <span key={side} className="vox-gantt-bar-dot" data-vox-dot={side} />
+            ))}
         </div>
     )
 }

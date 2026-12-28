@@ -14,7 +14,7 @@ type Memory = {
 
 /**
  * スクロール位置の管理。
- * - 最初は initialDate（無ければ今日）を左端の近くに出す
+ * - 最初は initialDate（無ければ今日。期間の外なら最初のデータの日）を左端の近くに出す
  * - 目盛りや期間が変わっても、見ていた日を画面の中央に保つ
  * - 頼まれたもの（reveal）を見える位置に出す
  *
@@ -26,7 +26,7 @@ export const useScrollPosition = (
     headRef: RefObject<HTMLDivElement | null>,
     tableWidth: number,
 ): (() => void) => {
-    const { timeline, layout, bars, state, options, today } = view
+    const { timeline, layout, bars, state, options, today, firstDay } = view
     const { reveal } = state
     const memory = useRef<Memory | null>(null)
     const done = useRef<Reveal | null>(null)
@@ -53,6 +53,7 @@ export const useScrollPosition = (
         } else {
             const initial = parseDay(options.initialDate) ?? today
             if (initial >= timeline.start && initial <= timeline.end) showDate(el, initial)
+            else if (firstDay !== null) showDate(el, firstDay)
         }
         memory.current = { timeline, left: el.scrollLeft, centered }
     })
@@ -67,8 +68,8 @@ export const useScrollPosition = (
         }
         const placed = reveal.type === "bar" ? bars.byId.get(reveal.id) : undefined
         const row = layout.find(placed ? placed.bar.taskId : reveal.id)
-        // 足したばかりの行は、ホストがデータを戻すまで現れない。現れたときに出す。
-        if (!row) return
+        // 足したばかりの行やバーは、ホストがデータを戻すまで現れない。現れたときに出す。
+        if (!row || (reveal.type === "bar" && !placed)) return
         done.current = reveal
 
         const visible = el.clientHeight - (headRef.current?.offsetHeight ?? 0)

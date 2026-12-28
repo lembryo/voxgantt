@@ -73,7 +73,11 @@ export const handleKey = (input: KeyInput, view: GanttView, actions: GanttAction
         if (!selected) return
         const { bar } = selected
         const feature = shiftKey ? "barResize" : "barMove"
-        if (!view.can(feature, { bar, task: taskOf(view, bar.taskId) })) return
+        const task = taskOf(view, bar.taskId)
+        if (!view.can(feature, { bar, task })) {
+            actions.explainLock(task, bar)
+            return
+        }
         if (shiftKey && bar.milestone) return
         // 月表示では列の日数が違うので、1 日の幅はその場所で測る。
         const edge = shiftKey ? selected.end + 1 : selected.start
@@ -134,7 +138,9 @@ export const handleKey = (input: KeyInput, view: GanttView, actions: GanttAction
             return selectRow(layout.rows.length - 1)
         case "Enter":
         case "F2":
-            if (selected) actions.openBar(selected.bar.id)
+            if (state.linking !== null) {
+                if (selected) actions.finishLink(selected.bar.id)
+            } else if (selected) actions.openBar(selected.bar.id)
             else if (node) actions.startEditing(node.task.id)
             else return false
             return true
@@ -144,8 +150,9 @@ export const handleKey = (input: KeyInput, view: GanttView, actions: GanttAction
             actions.deleteSelection()
             return true
         case "Escape":
-            if (!selection && !state.copied) return false
-            if (state.copied) actions.clearCopied()
+            if (!selection && !state.copied && state.linking === null) return false
+            if (state.linking !== null) actions.cancelLink()
+            else if (state.copied) actions.clearCopied()
             else actions.select(null)
             return true
         default:

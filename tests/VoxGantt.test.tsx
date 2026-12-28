@@ -355,6 +355,37 @@ describe("行の操作", () => {
         expect(data().tasks[2]?.name).toBe("仕様書")
         expect($$(".vox-gantt-inline-input")).toHaveLength(0)
     })
+    it("「+」は、押したすき間に足す。開いた親のすぐ下なら最初の子になる", () => {
+        const { $, data } = renderGantt()
+        const insert = (id: string) => {
+            click($(`${row(id)} .vox-gantt-insert`))
+            press($(".vox-gantt-inline-input"), "Escape")
+        }
+        insert("plan")
+        expect(names(data())).toEqual(["企画", "新しい項目", "調査", "仕様", "開発"])
+        expect(data().tasks[1]?.parentId).toBe("plan")
+        insert("build")
+        expect(data().tasks.at(-1)).not.toHaveProperty("parentId")
+    })
+    it("入力中に遠くへスクロールしても、書きかけの文字を失わない", () => {
+        const tasks = Array.from({ length: 1000 }, (_, i) => ({ id: `${i}`, name: `${i}` }))
+        const { $, $$ } = renderGantt({ data: { tasks, bars: [] } })
+        doubleClick($(`${row("3")} .vox-gantt-cell-text`))
+        const input = $<HTMLInputElement>(".vox-gantt-inline-input")
+        type(input, "書きかけ")
+        const scroller = $(".vox-gantt-scroller")
+        const scrollTo = (top: number) => {
+            Object.defineProperty(scroller, "scrollTop", { value: top, configurable: true })
+            fire(scroller, new Event("scroll"))
+        }
+        scrollTo(20_000)
+        expect($$(row("4"))).toHaveLength(0)
+        expect($$(row("555"))).toHaveLength(1)
+        scrollTo(0)
+        expect($(".vox-gantt-inline-input")).toBe(input)
+        expect(input.value).toBe("書きかけ")
+        expect(document.activeElement).toBe(input)
+    })
     it("独自の列も編集できる", () => {
         const { $, data } = renderGantt({
             columns: [
@@ -483,10 +514,65 @@ describe("キー操作", () => {
     })
 })
 
+describe("お知らせと印", () => {
+    it("同じ理由でもう一度断られたら、出し直す", () => {
+        vi.useFakeTimers()
+        try {
+            const { $, $$ } = renderGantt({ onBeforeChange: () => "締め切り後です" })
+            const move = () => drag($(bar("b1")), [10, middle(1)], [10 + COLUMN, middle(1)])
+            move()
+            const first = $(".vox-gantt-status > span")
+            act(() => void vi.advanceTimersByTime(4000))
+            move()
+            expect($(".vox-gantt-status > span")).not.toBe(first)
+            act(() => void vi.advanceTimersByTime(4000))
+            expect($(".vox-gantt-status").textContent).toBe("締め切り後です")
+            act(() => void vi.advanceTimersByTime(4000))
+            expect($$(".vox-gantt-status[data-notice]")).toHaveLength(0)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+    it("編集できない行とバーに印を付ける。全体が閲覧だけなら付けない", () => {
+        const tasks = DATA.tasks.map((t) => (t.id === "research" ? { ...t, readOnly: true } : t))
+        const { $, $$, rerender } = renderGantt({ data: { ...DATA, tasks } })
+        expect($$("[data-locked]")).toHaveLength(2)
+        expect($(`${row("research")} [role=img]`).getAttribute("aria-label")).toBe("編集できません")
+        expect($(bar("b1")).getAttribute("aria-label")).toContain("編集できません")
+        rerender({ readOnly: true })
+        expect($$("[data-locked]")).toHaveLength(0)
+    })
+    it("メニューから引き始めた矢印は、つなぐ先を押すとつながる", () => {
+        const { $, data, button } = renderGantt()
+        rightClick($(bar("b2")))
+        click(button("別のバーへ矢印を引く", $("[role=menu]")))
+        expect($(".vox-gantt-status").textContent).toContain("つなぐ先のバー")
+        click($(bar("b3")), COLUMN * 12, middle(3))
+        expect(data().links?.[1]).toMatchObject({ from: "b2", to: "b3" })
+    })
+    it("使えない側には、矢印を引き出す点を出さない", () => {
+        const { $$, rerender } = renderGantt({ linkTypes: ["FS"] })
+        expect($$('[data-vox-dot="start"]')).toHaveLength(0)
+        expect($$('[data-vox-dot="end"]')).toHaveLength(3)
+        rerender({ linkTypes: [] })
+        expect($$("[data-vox-dot]")).toHaveLength(0)
+    })
+})
+
 describe("イベント", () => {
+    it("見出しのボタンから、今日のイベントを足せる", () => {
+        const { $, button, rerender, $$ } = renderGantt()
+        const add = $<HTMLButtonElement>(".vox-gantt-events-label button")
+        expect(add.tabIndex).toBe(0)
+        click(add)
+        expect($<HTMLInputElement>("dialog input[type=date]").value).toBe("2026-05-07")
+        click(button("キャンセル"))
+        rerender({ readOnly: true })
+        expect($$(".vox-gantt-events-label button")).toHaveLength(0)
+    })
     it("足す・題名が空なら受け付けない・消す", async () => {
         const { $, data, button } = renderGantt()
-        click(button("イベントを追加"))
+        click(button("イベントを追加: 2026年5月1日(金)"))
         click(button("追加", $("dialog")))
         expect($("[role=alert]")).toBeTruthy()
         type($<HTMLInputElement>("dialog input"), "公開日")

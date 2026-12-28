@@ -25,6 +25,10 @@ export const pickLinkType = (
     return allowed.find((type) => linkSides(type).from === from) ?? null
 }
 
+/** 端を選ばずに引くとき、出発側にする端。使える種類が始まりからのものだけなら start。 */
+export const defaultSide = (allowed: GanttLinkType[]): Side =>
+    allowed.some((type) => linkSides(type).from === "end") ? "end" : "start"
+
 /** from → to の矢印を足すと輪になるか。 */
 export const createsCycle = (links: GanttLink[], from: string, to: string): boolean => {
     const next = new Map<string, string[]>()

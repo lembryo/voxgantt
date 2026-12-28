@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import type { ResolvedColumn } from "../../engine/columns"
+import { isLocked } from "../../engine/view"
 import { useGantt } from "../../hooks/useGantt"
 import type { Row } from "../../model/layout"
 import { IconButton } from "../atoms/Button"
@@ -22,7 +23,13 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
     const collapsed = view.collapsed.has(task.id)
     const context = view.columnContext(row.node)
     const movable = can("taskMove", { task })
+    const locked = isLocked(view, task)
     const parent = parentId === null ? undefined : view.tree.byId.get(parentId)?.task
+    // 「+」は押したすき間に足す。開いた親のすぐ下のすき間は、最初の子の前にあたる。
+    const firstChildId = collapsed ? undefined : childIds[0]
+    const below = firstChildId
+        ? { targetId: firstChildId, position: "before" as const }
+        : { targetId: task.id, position: "after" as const }
     const hasMenu = !props.readOnly || props.menuItems !== undefined
 
     const renderContent = (column: ResolvedColumn): ReactNode => {
@@ -53,13 +60,16 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
             <span
                 className="vox-gantt-grip"
                 data-vox-grip={movable || undefined}
-                title={movable ? labels.dragToMove : undefined}
+                data-locked={locked || undefined}
+                title={movable ? labels.dragToMove : locked ? labels.locked : undefined}
+                {...(locked && { role: "img", "aria-label": labels.locked })}
             >
                 {movable && <Icon name="grip" />}
+                {locked && <Icon name="lock" />}
             </span>
             <span
                 className="vox-gantt-indent"
-                style={{ width: `calc(var(--vox-indent, 16px) * ${depth})` }}
+                style={{ width: `calc(var(--_indent) * ${depth})` }}
             />
             {hasChildren ? (
                 <IconButton
@@ -118,13 +128,13 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
                     )}
                 </div>
             ))}
-            {can("taskAdd", { task: parent }) && (
+            {can("taskAdd", { task: firstChildId ? task : parent }) && (
                 <IconButton
                     className="vox-gantt-insert"
                     icon="plus"
                     tabIndex={-1}
                     label={labels.insertBelow}
-                    onClick={() => actions.addTask({ targetId: task.id, position: "after" })}
+                    onClick={() => actions.addTask(below)}
                 />
             )}
         </div>

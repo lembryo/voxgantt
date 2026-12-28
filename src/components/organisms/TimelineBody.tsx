@@ -1,12 +1,12 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react"
-import { describeBar, taskOf } from "../../engine/view"
+import { describeBar, isLocked, taskOf } from "../../engine/view"
 import { useGantt } from "../../hooks/useGantt"
 import { readTarget, useTimelineDrag } from "../../hooks/useTimelineDrag"
 import { visibleColumns, visibleRows } from "../../hooks/useViewport"
 import { barRange, type PlacedBar } from "../../model/bars"
 import { formatDay } from "../../model/dates"
 import { barRect, rangeRect, type Row } from "../../model/layout"
-import { linkPath, linkTypeOf } from "../../model/links"
+import { linkPath, linkSides, linkTypeOf, type Side } from "../../model/links"
 import { clamp, type DayRange } from "../../model/timeline"
 import type { GanttBar } from "../../types"
 import { IconButton } from "../atoms/Button"
@@ -18,11 +18,13 @@ type Cell = { row: Row; day: number }
 
 const NEW_BAR: GanttBar = { id: "", taskId: "", start: "" }
 
+const SIDES: Side[] = ["start", "end"]
+
 /** 日程の本体（マス目・バー・矢印）。 */
 export const TimelineBody = () => {
     const { view, actions, props, viewport } = useGantt()
     const { timeline, layout, bars, data, mode, can, selection, showBars, today } = view
-    const { copied } = view.state
+    const { copied, linking } = view.state
     const { columnWidth } = timeline
     const { preview, onPointerDown } = useTimelineDrag()
     /** コピーモードで、貼り付け先として指しているマス。 */
@@ -162,6 +164,10 @@ export const TimelineBody = () => {
     const linkTarget = preview?.type === "link" ? preview.target?.bar.id : undefined
     const moving = preview?.type === "place" && !preview.copy ? preview.source?.bar.id : undefined
 
+    const dots = SIDES.filter((side) =>
+        view.linkTypes.some((type) => linkSides(type).from === side),
+    )
+
     const renderBar = (placed: PlacedBar, row: Row) => {
         const { bar } = placed
         const { task } = row.node
@@ -178,11 +184,12 @@ export const TimelineBody = () => {
                 description={describeBar(view, bar)}
                 selected={selection?.type === "bar" && selection.id === bar.id}
                 dimmed={moving === bar.id}
-                copied={copied?.id === bar.id}
+                copied={copied?.id === bar.id || linking === bar.id}
+                locked={isLocked(view, task, bar)}
                 target={linkTarget === bar.id ? (preview?.blocked ? "blocked" : "ok") : undefined}
                 movable={can("barMove", target)}
                 resizable={mode === "select" && !bar.milestone && can("barResize", target)}
-                linkable={mode !== "copy" && can("linkCreate", target)}
+                dots={mode !== "copy" && can("linkCreate", target) ? dots : undefined}
                 Content={props.components?.BarContent}
             />
         )

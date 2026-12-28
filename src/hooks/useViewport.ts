@@ -62,11 +62,15 @@ export const useViewport = (ref: RefObject<HTMLElement | null>): Viewport => {
     return viewport
 }
 
-/** 描く必要のある行。 */
-export const visibleRows = (layout: RowLayout, viewport: Viewport): Row[] => {
+/** 描く必要のある行。keepId の行は、画面の外でも残す。 */
+export const visibleRows = (layout: RowLayout, viewport: Viewport, keepId?: string): Row[] => {
     const from = layout.at(Math.max(0, viewport.top))?.index ?? 0
     const to = layout.at(viewport.bottom)?.index ?? layout.rows.length - 1
-    return layout.rows.slice(from, to + 1)
+    const rows = layout.rows.slice(from, to + 1)
+    const kept = keepId === undefined ? undefined : layout.find(keepId)
+    // 上から順の並びを崩さない。並びが変わると、入力欄が動いてフォーカスを失う。
+    if (kept && kept.index < from) return [kept, ...rows]
+    return kept && kept.index > to ? [...rows, kept] : rows
 }
 
 /** 描く必要のある列。 */

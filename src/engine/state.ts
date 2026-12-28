@@ -38,11 +38,14 @@ export type EngineState = OwnValues & {
      */
     history: { entries: GanttData[]; canRedo: boolean }
     copied: GanttBar | null
+    /** メニューから矢印を引き始めたバーの id。次に選んだバーへつなぐ。 */
+    linking: string | null
     editing: { taskId: string; columnId: string } | null
     dialog: Dialog | null
     menu: MenuState | null
     confirm: { message: string; answer: (ok: boolean) => void } | null
-    notice: string | null
+    /** お知らせ。同じ文でも出し直したと分かるよう、番号を付ける。 */
+    notice: { id: number; text: string } | null
     fullscreen: boolean
     reveal: Reveal | null
 }
@@ -60,6 +63,7 @@ export const initialState = (options: GanttOptions): EngineState => {
         selection: options.defaultSelection ?? null,
         history: { entries: [data], canRedo: false },
         copied: null,
+        linking: null,
         editing: null,
         dialog: null,
         menu: null,

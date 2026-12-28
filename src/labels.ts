@@ -51,6 +51,9 @@ export const LABELS_EN: GanttLabels = {
     paste: "Paste",
     addBar: "Add bar",
     addEvent: "Add event",
+    linkFrom: "Link to another bar",
+    unlink: "Remove link: {name}",
+    locked: "Read only",
 
     barEditorNew: "Add bar",
     barEditorEdit: "Edit bar",
@@ -76,14 +79,21 @@ export const LABELS_EN: GanttLabels = {
 
     confirmDelete: "Delete this item?",
     confirmDeleteTask: "Delete “{name}” with its child tasks and bars?",
+    errorDate: "Please enter a valid date.",
     errorDates: "The end date must be on or after the start date.",
     errorOverlap: "It overlaps another bar in the same row.",
     errorLinkExists: "These bars are already linked.",
     errorLinkCycle: "This link would create a loop.",
+    errorLinkType: "This type of link is not available.",
+    errorReadOnly: "This item is read only.",
+    errorDeleteLocked: "It contains read-only items, so it cannot be deleted.",
+    errorGone: "This item no longer exists.",
     errorRequired: "Please enter a value.",
     copied: "Copied. Choose where to paste.",
     hintLink: "Drag from one bar to another to link them.",
     hintCopy: "Click a bar, then double-click an empty cell to paste it.",
+    hintLinkFrom: "Select the bar to link to and press Enter, or click it. Esc cancels.",
+    outsidePeriod: "It is outside the period shown.",
     splitter: "Resize the task list",
 }
 
@@ -138,6 +148,9 @@ export const LABELS_JA: GanttLabels = {
     paste: "貼り付け",
     addBar: "バーを追加",
     addEvent: "イベントを追加",
+    linkFrom: "別のバーへ矢印を引く",
+    unlink: "矢印を削除: {name}",
+    locked: "編集できません",
 
     barEditorNew: "バーを追加",
     barEditorEdit: "バーを編集",
@@ -163,14 +176,21 @@ export const LABELS_JA: GanttLabels = {
 
     confirmDelete: "削除しますか？",
     confirmDeleteTask: "「{name}」を、子の項目とバーごと削除しますか？",
+    errorDate: "日付を正しく入力してください。",
     errorDates: "終了日は開始日以降にしてください。",
     errorOverlap: "同じ行の別のバーと期間が重なっています。",
     errorLinkExists: "すでに矢印でつながっています。",
     errorLinkCycle: "矢印が循環するため、つなげません。",
+    errorLinkType: "この種類の矢印は引けません。",
+    errorReadOnly: "編集できない項目です。",
+    errorDeleteLocked: "編集できない項目を含むため、削除できません。",
+    errorGone: "この項目は、すでに削除されています。",
     errorRequired: "入力してください。",
     copied: "コピーしました。貼り付け先を選んでください。",
     hintLink: "バーから別のバーへドラッグすると、矢印でつながります。",
     hintCopy: "バーをクリックし、空いているマスをダブルクリックすると貼り付けます。",
+    hintLinkFrom: "つなぐ先のバーを選んで Enter を押すか、クリックします。Esc でやめます。",
+    outsidePeriod: "表示している期間の外にあります。",
     splitter: "一覧の幅を変える",
 }
 

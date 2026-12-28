@@ -321,6 +321,12 @@ export type GanttLabels = {
     paste: string
     addBar: string
     addEvent: string
+    /** バーのメニューから矢印を引き始める。 */
+    linkFrom: string
+    /** バーのメニューから矢印を消す。{name} がつながる相手になる。 */
+    unlink: string
+    /** 編集できない行やバーに付ける印の説明。 */
+    locked: string
 
     barEditorNew: string
     barEditorEdit: string
@@ -347,14 +353,22 @@ export type GanttLabels = {
     confirmDelete: string
     /** {name} が行の名前になる。 */
     confirmDeleteTask: string
+    errorDate: string
     errorDates: string
     errorOverlap: string
     errorLinkExists: string
     errorLinkCycle: string
+    errorLinkType: string
+    errorReadOnly: string
+    errorDeleteLocked: string
+    errorGone: string
     errorRequired: string
     copied: string
     hintLink: string
     hintCopy: string
+    hintLinkFrom: string
+    /** 表示する期間の外に置いたとき。 */
+    outsidePeriod: string
     splitter: string
 }
 
@@ -386,6 +400,7 @@ export type GanttOptions = {
     onChange?: (next: GanttData, change: GanttChange) => void
     /**
      * 反映の直前。false で取り消し、文字列はその理由を出して取り消し、データを返すと差し替え。
+     * 変更前のデータ（change.previous）を返しても取り消しになる。
      * undo / redo では呼ばれない。
      */
     onBeforeChange?: (next: GanttData, change: GanttChange) => GanttData | boolean | string | void
@@ -395,10 +410,10 @@ export type GanttOptions = {
     createId?: (kind: GanttEntityKind) => string
 
     // --- 期間と目盛り ---
-    /** 表示する期間。省略した側はデータから決める。 */
+    /** 表示する期間。省略した側はデータから決め、前後に 1 か月の余裕を持たせる。 */
     startDate?: DateString
     endDate?: DateString
-    /** 最初に表示する日。既定は今日（期間の外なら先頭）。 */
+    /** 最初に表示する日。既定は今日（期間の外なら、最初のデータの日）。 */
     initialDate?: DateString
     /** 今日とみなす日。既定は利用者の時計の日付。 */
     today?: DateString
@@ -424,7 +439,7 @@ export type GanttOptions = {
     // --- 表示 ---
     /** 左の表の列。既定 ["name", "start", "end"]。 */
     columns?: (BuiltInColumnId | GanttColumn)[]
-    /** 行の高さの最小値(px)。重なるバーがある行は、これより高くなる。既定 36。 */
+    /** 行の高さの最小値(px)。バーが収まらない行は、これより高くなる。既定 36。 */
     rowHeight?: number
     /** 既定 20。 */
     barHeight?: number

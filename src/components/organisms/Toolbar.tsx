@@ -18,7 +18,7 @@ const DEFAULT_ITEMS: ToolbarItem[] = [
 /** 既定のツールバー。props.toolbar で、出すものと順番を選べる。 */
 export const Toolbar = () => {
     const { view, actions, props } = useGantt()
-    const { labels, can, mode, scale, showBars } = view
+    const { labels, can, offers, mode, scale, showBars } = view
     const { fullscreen } = view.state
     if (props.toolbar === false) return null
     const items = Array.isArray(props.toolbar) ? props.toolbar : DEFAULT_ITEMS
@@ -50,8 +50,10 @@ export const Toolbar = () => {
         mode: () => {
             const options = [
                 { value: "select" as const, label: labels.modeSelect },
-                ...(can("linkCreate") ? [{ value: "link" as const, label: labels.modeLink }] : []),
-                ...(can("barCopy") ? [{ value: "copy" as const, label: labels.modeCopy }] : []),
+                ...(offers("linkCreate")
+                    ? [{ value: "link" as const, label: labels.modeLink }]
+                    : []),
+                ...(offers("barCopy") ? [{ value: "copy" as const, label: labels.modeCopy }] : []),
             ]
             return (
                 options.length > 1 && (

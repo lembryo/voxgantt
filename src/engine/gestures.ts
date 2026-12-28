@@ -1,6 +1,6 @@
 import type { PlacedBar } from "../model/bars"
 import { barRect, type Row } from "../model/layout"
-import { pickLinkType, type Side } from "../model/links"
+import { defaultSide, pickLinkType, type Side } from "../model/links"
 import { moveRange, resizeRange, type DayRange } from "../model/timeline"
 import type { GanttLinkType, GanttTask } from "../types"
 import type { GanttActions } from "./actions"
@@ -84,7 +84,7 @@ export const beginGesture = (view: GanttView, grip: Grip, origin: Point): Gestur
     if (!row) return null
     if (mode === "link" || grip.dot) {
         if (mode === "copy" || !can("linkCreate", target)) return null
-        return { type: "link", source, side: grip.dot ?? "end" }
+        return { type: "link", source, side: grip.dot ?? defaultSide(view.linkTypes) }
     }
     if (mode === "copy" || grip.copyKey) {
         return can("barCopy", target) ? { type: "move", source, row, copy: true } : null
@@ -161,12 +161,12 @@ export const previewGesture = (
 export const finishGesture = (preview: GesturePreview, actions: GanttActions): void => {
     if (preview.type === "link") {
         const { source, target, linkType } = preview
-        if (target && linkType) actions.connect(source.bar.id, target.bar.id, linkType)
+        if (target) actions.connect(source.bar.id, target.bar.id, linkType)
         return
     }
     const { source, copy, range, row } = preview
-    const { id, readOnly } = row.node.task
+    const { id } = row.node.task
     if (!source) actions.createBar(id, range)
     else if (copy) actions.pasteBar(source.bar, id, range.start)
-    else if (!readOnly) actions.placeBar(source.bar.id, range, id)
+    else actions.placeBar(source.bar.id, range, id)
 }

@@ -52,7 +52,9 @@ export const useTimelineDrag = () => {
 
         const click = () => {
             const bar = barId === undefined ? undefined : view.bars.byId.get(barId)?.bar
-            if (bar) {
+            if (bar && view.state.linking !== null) {
+                actions.finishLink(bar.id)
+            } else if (bar) {
                 actions.select({ type: "bar", id: bar.id })
                 props.onBarClick?.(bar)
                 if (view.mode === "copy") actions.copyBar(bar.id)

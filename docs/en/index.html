@@ -128,8 +128,19 @@ export const App = () =&gt; {
                 <p>To save in batches instead of on every edit, use <code>diffGanttData(savedData, currentData)</code>.</p>
                 <h3>Checking before it is applied</h3>
                 <p>
-                    Return <code>false</code> from <code>onBeforeChange</code> to cancel a change. Return a string to cancel it and show that string as the reason, or return data to use that instead. It is not called for undo and redo.
+                    Use <code>onBeforeChange</code> to refuse or replace a change. It is not called for undo and redo.
                 </p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Return</th><th>Result</th></tr></thead>
+                        <tbody>
+                            <tr><td>Nothing or <code>true</code></td><td>The change is applied</td></tr>
+                            <tr><td>A string</td><td>The change is canceled and the string is shown as the reason</td></tr>
+                            <tr><td><code>false</code> or the previous data (<code>change.previous</code>)</td><td>The change is canceled without a reason</td></tr>
+                            <tr><td>Other data</td><td>That data is used instead</td></tr>
+                        </tbody>
+                    </table>
+                </div>
                 <pre><code>onBeforeChange={(next, change) =&gt; {
     if (change.type === "bar.delete" &amp;&amp; isApproved(change.id)) return "Approved bars cannot be deleted."
 }}</code></pre>
@@ -150,7 +161,7 @@ export const App = () =&gt; {
     isTaskDayOff={(date, task) =&gt; task.data?.offDays?.includes(date)}
 /&gt;</code></pre>
                 <ul>
-                    <li>Without <code>startDate</code> and <code>endDate</code>, the period comes from the data: from the first day of its first month to the end of the month after its last date.</li>
+                    <li>Without <code>startDate</code> and <code>endDate</code>, the period comes from the data: from the start of the month before its first date to the end of the month after its last date.</li>
                     <li>The month scale splits a month into four columns, from the 1st, 8th, 15th and 22nd. Set <code>columnsPerMonth</code> to 1 or 2 for fewer.</li>
                     <li>In the week scale, <code>columnsPerWeek={2}</code> splits a week into its first three and last four days.</li>
                     <li>Dragging snaps to days. Use <code>snap="column"</code> to snap to the columns of the scale.</li>
@@ -200,14 +211,28 @@ export const App = () =&gt; {
                     <li>To color single bars from CSS, leave out <code>color</code>, give them a <code>className</code> and set <code>--vox-bar-color</code> (background) and <code>--vox-bar-text</code> (text).</li>
                     <li><code>theme</code> is <code>"light"</code>, <code>"dark"</code> or <code>"system"</code> (default).</li>
                     <li>Rows, bars, links and events each accept a <code>className</code>.</li>
-                    <li>Set heights with <code>rowHeight</code> and <code>barHeight</code>, and column width with <code>columnWidth</code>. A row with overlapping bars grows taller than <code>rowHeight</code>.</li>
+                    <li>With a <code>color</code> written as <code>#rrggbb</code> or <code>#rgb</code>, a readable text color is chosen for you. Other notations, such as <code>rgb()</code> and color names, leave the text color as it is.</li>
+                    <li>Set heights with <code>rowHeight</code> and <code>barHeight</code>, and column width with <code>columnWidth</code>. A row grows taller than <code>rowHeight</code> when its bars do not fit.</li>
                     <li>Change any text through <code>labels</code>. For Japanese, use <code>locale="ja"</code>.</li>
                 </ul>
 
                 <h2 id="control">Limiting operations</h2>
                 <p>
-                    <code>readOnly</code> stops all editing. Put <code>readOnly: true</code> on a row or bar to lock just that one. To choose per operation, use <code>features</code>.
+                    There are three ways to stop editing. An operation is stopped if any of them says so.
                 </p>
+                <ul>
+                    <li>Everything: <code>readOnly</code></li>
+                    <li>Single rows and bars: <code>readOnly: true</code> in the data</li>
+                    <li>Single operations: <code>features</code></li>
+                </ul>
+                <h3>Rows and bars</h3>
+                <p>A read-only row or bar is marked with a lock and cannot be changed.</p>
+                <ul>
+                    <li>On a row, it also locks the bars of that row, but not its child rows.</li>
+                    <li>You can still duplicate, copy and link it, and add rows under it. Duplicates and copies are editable.</li>
+                    <li>A row cannot be deleted while it contains read-only rows or bars.</li>
+                </ul>
+                <h3>Operations</h3>
                 <pre><code>&lt;VoxGantt features={{ taskDelete: false, linkCreate: false, barMoveRow: true }} /&gt;</code></pre>
                 <div class="table">
                     <table>
@@ -226,6 +251,7 @@ export const App = () =&gt; {
     features={{ barMove: ({ bar }) =&gt; bar?.data?.owner === me }}
     canMoveTask={(task, parent) =&gt; (task.parentId ?? null) === (parent?.id ?? null)} // same parent only
 /&gt;</code></pre>
+                <h3>What is refused</h3>
                 <ul>
                     <li><code>allowOverlap={false}</code> refuses overlapping bars in a row. By default the row grows and they are stacked.</li>
                     <li>A link is refused when it would form a loop, or when the same link already exists.</li>
@@ -312,6 +338,7 @@ export const App = () =&gt; {
                             <tr><td>Drag the dot beside a bar</td><td>Draw a link</td></tr>
                             <tr><td>Double-click a bar</td><td>Open the editor</td></tr>
                             <tr><td>Drag the grip of a row</td><td>Reorder or change the level</td></tr>
+                            <tr><td>The “+” between rows</td><td>Add a row right there. Just below an open parent, it becomes the first child</td></tr>
                             <tr><td>Right-click</td><td>Menu (<kbd>Shift</kbd>+<kbd>F10</kbd> on the keyboard)</td></tr>
                             <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Select a row</td></tr>
                             <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Open a row or go to its bars; close a row or go to its parent</td></tr>
@@ -320,12 +347,20 @@ export const App = () =&gt; {
                             <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Reorder a row</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>V</kbd></td><td>Copy a bar, paste it into the selected row</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo. Redo with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td></tr>
-                            <tr><td><kbd>Delete</kbd></td><td>Delete the selection. Rows ask first</td></tr>
-                            <tr><td><kbd>Esc</kbd></td><td>Cancel a drag, clear the selection, leave full screen</td></tr>
+                            <tr><td><kbd>Delete</kbd> <kbd>Backspace</kbd></td><td>Delete the selection. Rows ask first</td></tr>
+                            <tr><td><kbd>Esc</kbd></td><td>Cancel a drag or a link, clear the selection, leave full screen</td></tr>
                         </tbody>
                     </table>
                 </div>
-                <p>On a Mac, read <kbd>Ctrl</kbd> as <kbd>⌘</kbd>. On touch screens, tap a bar to select it, then drag it. Dragging over empty cells scrolls, so create bars with a double tap.</p>
+                <p>On a Mac, read <kbd>Ctrl</kbd> as <kbd>⌘</kbd>.</p>
+                <h3>Creating with the keyboard</h3>
+                <ul>
+                    <li>A bar: select a row, open its menu and choose “Add bar”.</li>
+                    <li>A link: select a bar, open its menu and choose “Link to another bar”. Move to the other bar and press <kbd>Enter</kbd>.</li>
+                    <li>An event: press the “+” in the table header.</li>
+                </ul>
+                <h3>Touch</h3>
+                <p>Tap a bar to select it, then drag it. Double-tap an empty cell to create a bar.</p>
 
                 <h2 id="props">All props</h2>
                 <p>Every prop is optional. The exact types ship with the package.</p>
@@ -349,7 +384,7 @@ export const App = () =&gt; {
                         <thead><tr><th>Name</th><th>Default</th><th>Description</th></tr></thead>
                         <tbody>
                             <tr><td><code>startDate</code> <code>endDate</code></td><td>from data</td><td>The period to show</td></tr>
-                            <tr><td><code>initialDate</code></td><td>today</td><td>The date in view at first</td></tr>
+                            <tr><td><code>initialDate</code></td><td>today</td><td>The date in view at first. If today is outside the period, the first date in the data</td></tr>
                             <tr><td><code>today</code></td><td>user’s clock</td><td>The date treated as today</td></tr>
                             <tr><td><code>scale</code> <code>defaultScale</code></td><td><code>"day"</code></td><td><code>"day"</code> <code>"week"</code> <code>"month"</code>. Reported by <code>onScaleChange</code></td></tr>
                             <tr><td><code>weekStartsOn</code></td><td><code>1</code></td><td>First day of the week. 0 is Sunday</td></tr>
