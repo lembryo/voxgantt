@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ja">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>voxgantt の使い方 — React 19 向けガントチャート</title>
+        <meta name="description" content="React 19 向けガントチャート voxgantt の導入、データの形、保存、見た目の変更、props の一覧。" />
+        <link rel="canonical" href="https://lembryo.github.io/voxgantt/ja/" />
+        <link rel="alternate" hreflang="en" href="https://lembryo.github.io/voxgantt/en/" />
+        <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+        <link rel="stylesheet" href="../styles.css" />
+    </head>
+    <body>
+        <div class="page">
+            <nav class="side" aria-label="目次">
+                <strong>voxgantt</strong>
+                <ul>
+                    <li><a href="#start">はじめ方</a></li>
+                    <li><a href="#data">データの形</a></li>
+                    <li><a href="#change">変更を受け取る</a></li>
+                    <li><a href="#time">期間と目盛り</a></li>
+                    <li><a href="#columns">左の表の列</a></li>
+                    <li><a href="#style">見た目を変える</a></li>
+                    <li><a href="#control">操作を制限する</a></li>
+                    <li><a href="#replace">画面を差し替える</a></li>
+                    <li><a href="#handle">外から動かす</a></li>
+                    <li><a href="#vanilla">React を使わない</a></li>
+                    <li><a href="#keys">マウスとキーの操作</a></li>
+                    <li><a href="#props">props の一覧</a></li>
+                </ul>
+                <a href="../demo/?lang=ja">デモ</a> ・ <a href="../en/">English</a> ・
+                <a href="https://github.com/lembryo/voxgantt">GitHub</a>
+            </nav>
+            <main>
+                <h1>voxgantt の使い方</h1>
+                <p>
+                    voxgantt は、React 19 向けのガントチャートです。データを渡すと表示し、利用者が編集するたびに新しいデータを返します。
+                </p>
+                <img src="../screenshot.png" width="1200" height="630" alt="行とバー、矢印、行事を表示した voxgantt" />
+
+                <h2 id="start">はじめ方</h2>
+                <pre><code>npm install @lembryo/voxgantt</code></pre>
+                <pre><code>import { useState } from "react"
+import { VoxGantt, type GanttData } from "@lembryo/voxgantt"
+import "@lembryo/voxgantt/styles.css"
+
+const initial: GanttData = {
+    tasks: [
+        { id: "design", name: "設計" },
+        { id: "ui", name: "画面", parentId: "design" },
+    ],
+    bars: [{ id: "b1", taskId: "ui", start: "2026-05-01", end: "2026-05-08" }],
+}
+
+export const App = () =&gt; {
+    const [data, setData] = useState(initial)
+    return (
+        &lt;div style={{ height: 480 }}&gt;
+            &lt;VoxGantt data={data} onChange={setData} locale="ja" /&gt;
+        &lt;/div&gt;
+    )
+}</code></pre>
+                <p class="note">高さは親要素に合わせます。<strong>親に高さを付けてください。</strong></p>
+                <p>
+                    <code>onChange</code> で受け取った値を <code>data</code> に戻さないと、画面は変わりません。状態を持ちたくないときは、<code>data</code> の代わりに <code>defaultData</code> を渡します。
+                </p>
+
+                <h2 id="data">データの形</h2>
+                <p>データは 4 つの配列です。日付はすべて <code>"YYYY-MM-DD"</code> の文字列で、終了日も期間に含みます。</p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>配列</th><th>内容</th><th>項目（? は省略できる）</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>tasks</code></td><td>行</td><td><code>id</code> <code>name</code> <code>parentId?</code> <code>color?</code> <code>readOnly?</code> <code>className?</code> <code>data?</code></td></tr>
+                            <tr><td><code>bars</code></td><td>期間のバー。1 行に何本でも置ける</td><td><code>id</code> <code>taskId</code> <code>start</code> <code>end</code> <code>label?</code> <code>note?</code> <code>color?</code> <code>variant?</code> <code>progress?</code> <code>milestone?</code> <code>readOnly?</code> <code>className?</code> <code>data?</code></td></tr>
+                            <tr><td><code>links?</code></td><td>バーからバーへの矢印</td><td><code>id</code> <code>from</code> <code>to</code> <code>type?</code> <code>color?</code> <code>className?</code> <code>data?</code></td></tr>
+                            <tr><td><code>events?</code></td><td>日付の下に出す行事。空の配列でも渡すと、行事の行が出る</td><td><code>id</code> <code>date</code> <code>title</code> <code>color?</code> <code>className?</code> <code>data?</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <ul>
+                    <li>階層は <code>parentId</code> で作ります。深さに制限はありません。並び順は配列の順です。</li>
+                    <li>バーの無い親の行には、子孫全体の期間が線で出ます。データには書き込みません。</li>
+                    <li><code>variant</code> は <code>"solid"</code>（塗り）か <code>"dashed"</code>（破線の枠）です。</li>
+                    <li><code>milestone: true</code> にすると、<code>start</code> の日にひし形を出します。</li>
+                    <li><code>type</code> は <code>"finish-to-start"</code>（既定）、<code>"start-to-start"</code>、<code>"finish-to-finish"</code>、<code>"start-to-finish"</code> です。</li>
+                    <li><code>data</code> には、アプリの都合で持たせたい値を自由に入れられます。</li>
+                </ul>
+                <h3>目安の枠</h3>
+                <p>見積もり日数などを、編集できない破線の枠で見せられます。</p>
+                <pre><code>import { startFromDuration } from "@lembryo/voxgantt"
+
+&lt;VoxGantt
+    data={data}
+    guides={[
+        {
+            taskId: "ui",
+            start: startFromDuration("2026-05-20", 10, isDayOff), // 休みを除いて 10 日前から
+            end: "2026-05-20",
+            label: "10人日",
+        },
+    ]}
+/&gt;</code></pre>
+
+                <h2 id="change">変更を受け取る</h2>
+                <p>
+                    操作が 1 つ終わるたびに、<code>onChange(next, change)</code> が 1 回呼ばれます。<code>next</code> は変更後のデータ全体です。渡したデータは書き換えません。
+                </p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th><code>change</code> の項目</th><th>内容</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>type</code></td><td><code>task.add</code> <code>task.update</code> <code>task.move</code> <code>task.duplicate</code> <code>task.delete</code> <code>bar.add</code> <code>bar.update</code> <code>bar.delete</code> <code>link.add</code> <code>link.delete</code> <code>event.add</code> <code>event.update</code> <code>event.delete</code> <code>undo</code> <code>redo</code></td></tr>
+                            <tr><td><code>id</code></td><td>対象の id。<code>undo</code> と <code>redo</code> には無い</td></tr>
+                            <tr><td><code>previous</code></td><td>変更前のデータ</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>変わった分だけ保存する</h3>
+                <pre><code>onChange={(next, change) =&gt; {
+    setData(next)
+    const { tasks, bars, links, events } = diffGanttData(change.previous, next)
+    // それぞれ added / updated / removed の配列。tasks には reordered（並び替え）もある
+    save({ tasks, bars, links, events })
+}}</code></pre>
+                <h3>反映する前に確かめる</h3>
+                <p>
+                    <code>onBeforeChange</code> で <code>false</code> を返すと、その変更を取り消します。データを返すと、それに差し替えます。元に戻す・やり直すでは呼ばれません。
+                </p>
+                <pre><code>onBeforeChange={(next, change) =&gt; {
+    if (change.type === "bar.delete" &amp;&amp; isApproved(change.id)) return false
+}}</code></pre>
+                <h3>id を自分で決める</h3>
+                <p>新しい行やバーの id は UUID です。変えるときは <code>createId</code> を渡します。</p>
+                <h3>外からデータを変える</h3>
+                <p>
+                    <code>data</code> を差し替えるだけです。ただし <code>onChange</code> 以外で中身を変えると、元に戻す履歴は使えなくなります。古い状態で上書きしないためです。
+                </p>
+                <p><code>addTask</code> <code>updateBar</code> <code>moveTask</code> など、画面と同じ規則でデータを変える関数も公開しています。</p>
+
+                <h2 id="time">期間と目盛り</h2>
+                <pre><code>&lt;VoxGantt
+    data={data}
+    startDate="2026-04-01"
+    endDate="2027-03-31"
+    defaultScale="week"
+    holidays={["2026-05-04", { date: "2026-05-05", name: "こどもの日" }]}
+    isTaskDayOff={(date, task) =&gt; task.data?.offDays?.includes(date)}
+/&gt;</code></pre>
+                <ul>
+                    <li><code>startDate</code> と <code>endDate</code> を省くと、データから決まります。</li>
+                    <li>月表示は 1 か月を 4 列（1・8・15・22 日から）に分けます。<code>columnsPerMonth</code> で 1 列か 2 列にできます。</li>
+                    <li>ドラッグの刻みは 1 日です。<code>snap="column"</code> で目盛りの列に合わせます。</li>
+                    <li>祝日のデータは持っていません。<code>holidays</code> で渡してください。</li>
+                </ul>
+
+                <h2 id="columns">左の表の列</h2>
+                <p>
+                    組み込みの列は <code>name</code> <code>start</code> <code>end</code> <code>duration</code> <code>progress</code> です。自分の列も足せます。<code>parse</code> を渡した列は、ダブルクリックで編集できます。
+                </p>
+                <pre><code>&lt;VoxGantt
+    columns={[
+        "name",
+        { id: "start", width: 80 }, // 組み込みの列は、書いた項目だけ変わる
+        {
+            id: "owner",
+            header: "担当",
+            width: 90,
+            value: ({ task }) =&gt; task.data?.owner,
+            parse: (text, { task }) =&gt;
+                text.length &gt; 10 ? "10 文字までです" : { data: { ...task.data, owner: text } },
+        },
+    ]}
+/&gt;</code></pre>
+                <p><code>parse</code> が文字列を返すと、それを理由として入力を受け付けません。表示を変えるだけなら <code>render</code> を使います。</p>
+
+                <h2 id="style">見た目を変える</h2>
+                <p>CSS の変数を上書きします。クラス 1 つで効きます。</p>
+                <pre><code>.my-gantt {
+    --vox-color-accent: #b5476b;
+    --vox-color-bar: #b5476b;
+    --vox-radius: 10px;
+}</code></pre>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>対象</th><th>変数</th></tr></thead>
+                        <tbody>
+                            <tr><td>基本の色</td><td><code>--vox-color-bg</code> <code>--vox-color-fg</code> <code>--vox-color-muted</code> <code>--vox-color-border</code> <code>--vox-color-grid</code> <code>--vox-color-header-bg</code> <code>--vox-color-hover</code> <code>--vox-color-selection-bg</code></td></tr>
+                            <tr><td>操作の色</td><td><code>--vox-color-accent</code> <code>--vox-color-accent-fg</code> <code>--vox-color-danger</code> <code>--vox-color-ok</code></td></tr>
+                            <tr><td>図の色</td><td><code>--vox-color-bar</code> <code>--vox-color-bar-fg</code> <code>--vox-color-summary</code> <code>--vox-color-guide</code> <code>--vox-color-link</code> <code>--vox-color-event</code> <code>--vox-color-today</code></td></tr>
+                            <tr><td>休みの色</td><td><code>--vox-color-holiday</code> <code>--vox-color-saturday</code> <code>--vox-color-holiday-bg</code> <code>--vox-color-saturday-bg</code> <code>--vox-color-task-day-off-bg</code></td></tr>
+                            <tr><td>文字と大きさ</td><td><code>--vox-font-family</code> <code>--vox-font-size</code> <code>--vox-radius</code> <code>--vox-indent</code> <code>--vox-tier-height</code> <code>--vox-events-height</code> <code>--vox-shadow</code> <code>--vox-focus-ring</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <ul>
+                    <li>配色は <code>theme</code> で <code>"light"</code> <code>"dark"</code> <code>"system"</code>（既定）から選びます。</li>
+                    <li>行・バー・矢印・行事ごとに <code>className</code> を付けられます。</li>
+                    <li>行とバーの高さは <code>rowHeight</code> と <code>barHeight</code>、列の幅は <code>columnWidth</code> で変えます。</li>
+                    <li>文言は <code>labels</code> で 1 つずつ変えられます。日本語は <code>locale="ja"</code> です。</li>
+                </ul>
+
+                <h2 id="control">操作を制限する</h2>
+                <p>
+                    すべて止めるなら <code>readOnly</code> です。行やバーのデータに <code>readOnly: true</code> を付けると、それだけを止めます。操作ごとに選ぶなら <code>features</code> を使います。
+                </p>
+                <pre><code>&lt;VoxGantt features={{ taskDelete: false, linkCreate: false, barMoveRow: true }} /&gt;</code></pre>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>対象</th><th><code>features</code> の項目</th></tr></thead>
+                        <tbody>
+                            <tr><td>行</td><td><code>taskAdd</code> <code>taskEdit</code> <code>taskMove</code> <code>taskDuplicate</code> <code>taskDelete</code></td></tr>
+                            <tr><td>バー</td><td><code>barCreate</code> <code>barEdit</code> <code>barMove</code> <code>barMoveRow</code> <code>barResize</code> <code>barCopy</code> <code>barDelete</code></td></tr>
+                            <tr><td>矢印</td><td><code>linkCreate</code> <code>linkDelete</code></td></tr>
+                            <tr><td>ほか</td><td><code>eventEdit</code> <code>undo</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>ドラッグで別の行へ移す <code>barMoveRow</code> だけは、既定が <code>false</code> です。ほかはすべて <code>true</code> です。</p>
+                <ul>
+                    <li><code>allowOverlap={false}</code> で、同じ行の重なりを受け付けません。既定では段に分けて描きます。</li>
+                    <li>矢印は、つなぐと一周してしまうときと、同じ向きの矢印がもうあるときは引けません。</li>
+                    <li>受け付けなかった理由は、下端の状態表示と <code>onNotice</code> に出ます。</li>
+                </ul>
+                <p class="note">これらは画面の操作だけを止めます。守るべき規則は、サーバーでも確かめてください。</p>
+
+                <h2 id="replace">画面を差し替える</h2>
+                <p>バーの中身と、編集画面を自分の部品にできます。</p>
+                <pre><code>const MyEditor = ({ bar, onSave, onClose }: BarEditorProps) =&gt; (
+    &lt;MyDialog onClose={onClose}&gt;
+        &lt;button
+            onClick={() =&gt; {
+                const error = onSave({ ...bar, label: "決定" })
+                if (error) alert(error)
+                else onClose()
+            }}
+        &gt;
+            保存
+        &lt;/button&gt;
+    &lt;/MyDialog&gt;
+)
+
+&lt;VoxGantt components={{ BarEditor: MyEditor, EventEditor: null }} /&gt;</code></pre>
+                <ul>
+                    <li><code>BarContent</code> はバーの中身、<code>BarEditor</code> はバーの編集画面、<code>EventEditor</code> は行事の編集画面です。</li>
+                    <li>部品はコンポーネントの外で定義してください。中で定義すると、描き直すたびに入力が消えます。</li>
+                    <li>編集画面に <code>null</code> を渡すと出しません。バーは、空きマスのドラッグですぐ足されます。</li>
+                </ul>
+                <h3>メニューとツールバー</h3>
+                <pre><code>&lt;VoxGantt
+    toolbar={["scale", "today", "undo"]}
+    toolbarExtra={&lt;button onClick={print}&gt;印刷&lt;/button&gt;}
+    menuItems={(target, defaults) =&gt;
+        target.type === "bar"
+            ? [...defaults, { id: "open", label: "詳細を開く", onSelect: () =&gt; open(target.bar.id) }]
+            : defaults
+    }
+/&gt;</code></pre>
+
+                <h2 id="handle">外から動かす</h2>
+                <pre><code>const ref = useRef&lt;VoxGanttHandle&gt;(null)
+
+&lt;VoxGantt ref={ref} /&gt;
+&lt;button onClick={() =&gt; ref.current?.scrollToToday()}&gt;今日へ&lt;/button&gt;</code></pre>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>関数</th><th>内容</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>getData()</code></td><td>いまのデータを返す</td></tr>
+                            <tr><td><code>undo()</code> <code>redo()</code></td><td>元に戻す、やり直す</td></tr>
+                            <tr><td><code>scrollToDate(date)</code></td><td>その日を見える位置に出す。<code>scrollToToday()</code> もある</td></tr>
+                            <tr><td><code>scrollToTask(id)</code></td><td>行を出す。たたまれた親は開く。<code>scrollToBar(id)</code> もある</td></tr>
+                            <tr><td><code>select(selection)</code></td><td>行・バー・矢印を選ぶ。<code>null</code> で外す</td></tr>
+                            <tr><td><code>openBarEditor(id)</code></td><td>バーの編集画面を開く</td></tr>
+                            <tr><td><code>expandAll()</code></td><td>すべて開く。<code>collapseAll()</code> ですべてたたむ</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h2 id="vanilla">React を使わない</h2>
+                <p>React を含んだ版を使います。props と同じ名前の設定を渡せます。編集の結果は自動で画面に出ます。</p>
+                <pre><code>&lt;link rel="stylesheet" href="https://unpkg.com/@lembryo/voxgantt/dist/voxgantt.css" /&gt;
+&lt;div id="chart" style="height: 480px"&gt;&lt;/div&gt;
+&lt;script src="https://unpkg.com/@lembryo/voxgantt"&gt;&lt;/script&gt;
+&lt;script&gt;
+    const gantt = VoxGantt.createGantt(document.getElementById("chart"), {
+        data: { tasks: [], bars: [] },
+        locale: "ja",
+        onChange: (next, change) =&gt; console.log(change.type, next),
+    })
+    gantt.setOptions({ readOnly: true }) // 渡した項目だけ変わる
+    gantt.destroy() // 片付ける
+&lt;/script&gt;</code></pre>
+                <p>バンドラーを使うなら <code>import { createGantt } from "@lembryo/voxgantt/standalone"</code> です。返り値では「外から動かす」の関数も使えます。</p>
+
+                <h2 id="keys">マウスとキーの操作</h2>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>操作</th><th>動き</th></tr></thead>
+                        <tbody>
+                            <tr><td>空きマスをドラッグ</td><td>バーを作る。ダブルクリックなら 1 列ぶん</td></tr>
+                            <tr><td>バーをドラッグ</td><td>動かす。端なら伸び縮み、<kbd>Ctrl</kbd> を押しながらならコピー</td></tr>
+                            <tr><td>バーの横の点をドラッグ</td><td>矢印を引く</td></tr>
+                            <tr><td>バーをダブルクリック</td><td>編集画面を開く</td></tr>
+                            <tr><td>行の左のつまみをドラッグ</td><td>並べ替える、階層を変える</td></tr>
+                            <tr><td>右クリック</td><td>メニュー（キーでは <kbd>Shift</kbd>+<kbd>F10</kbd>）</td></tr>
+                            <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>行を選ぶ</td></tr>
+                            <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>行を開く・バーへ移る、行をたたむ・親へ移る</td></tr>
+                            <tr><td><kbd>Enter</kbd> <kbd>F2</kbd></td><td>行の名前を変える、バーを編集する</td></tr>
+                            <tr><td><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd></td><td>バーなら 1 日動かす（<kbd>Shift</kbd> も押すと終了日だけ）、行なら階層を変える</td></tr>
+                            <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>行を並べ替える</td></tr>
+                            <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>V</kbd></td><td>バーをコピー、選んだ行に貼る</td></tr>
+                            <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す。<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> か <kbd>Ctrl</kbd>+<kbd>Y</kbd> でやり直す</td></tr>
+                            <tr><td><kbd>Delete</kbd></td><td>選んだものを消す。行のときは確認する</td></tr>
+                            <tr><td><kbd>Esc</kbd></td><td>ドラッグをやめる、選択を外す、全画面から戻る</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>Mac では <kbd>Ctrl</kbd> を <kbd>⌘</kbd> に読み替えます。タッチでは、バーに触れて選んでから動かします。空きマスのドラッグはスクロールになるので、バーはダブルタップで作ります。</p>
+
+                <h2 id="props">props の一覧</h2>
+                <p>どれも省略できます。型の正確な定義は、パッケージの型定義にあります。</p>
+                <h3>データ</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>名前</th><th>既定</th><th>内容</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>data</code></td><td>—</td><td>表示するデータ</td></tr>
+                            <tr><td><code>defaultData</code></td><td>空</td><td><code>data</code> を渡さないときの初期データ</td></tr>
+                            <tr><td><code>onChange</code></td><td>—</td><td>変更の通知 <code>(next, change)</code></td></tr>
+                            <tr><td><code>onBeforeChange</code></td><td>—</td><td>反映の前。取り消しと差し替えができる</td></tr>
+                            <tr><td><code>guides</code></td><td>—</td><td>目安の枠</td></tr>
+                            <tr><td><code>createId</code></td><td>UUID</td><td>新しい id を作る <code>(kind)</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>期間と目盛り</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>名前</th><th>既定</th><th>内容</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>startDate</code> <code>endDate</code></td><td>データから</td><td>表示する期間</td></tr>
+                            <tr><td><code>initialDate</code></td><td>今日</td><td>最初に見せる日</td></tr>
+                            <tr><td><code>scale</code> <code>defaultScale</code></td><td><code>"day"</code></td><td><code>"day"</code> <code>"week"</code> <code>"month"</code>。<code>onScaleChange</code> で通知</td></tr>
+                            <tr><td><code>weekStartsOn</code></td><td><code>1</code></td><td>週の始まり。0 が日曜</td></tr>
+                            <tr><td><code>columnsPerMonth</code></td><td><code>4</code></td><td>月表示の列数。1・2・4</td></tr>
+                            <tr><td><code>columnWidth</code></td><td>30 / 56 / 40</td><td>1 列の幅。目盛りごとの表でも渡せる</td></tr>
+                            <tr><td><code>snap</code></td><td><code>"day"</code></td><td>ドラッグの刻み。<code>"column"</code> で列に合わせる</td></tr>
+                            <tr><td><code>holidays</code></td><td>—</td><td>祝日</td></tr>
+                            <tr><td><code>weekend</code></td><td><code>[0, 6]</code></td><td>色を付ける曜日</td></tr>
+                            <tr><td><code>isTaskDayOff</code></td><td>—</td><td>その行だけの休み。日表示で色が付く</td></tr>
+                            <tr><td><code>showToday</code></td><td><code>true</code></td><td>今日の線</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>見た目</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>名前</th><th>既定</th><th>内容</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>columns</code></td><td>名前・開始・終了</td><td>左の表の列</td></tr>
+                            <tr><td><code>tableWidth</code></td><td>列幅の合計</td><td>左の表の最初の幅</td></tr>
+                            <tr><td><code>rowHeight</code> <code>barHeight</code></td><td>36 / 20</td><td>行とバーの高さ</td></tr>
+                            <tr><td><code>showSummary</code></td><td><code>true</code></td><td>親の行の、子孫全体の期間</td></tr>
+                            <tr><td><code>showBars</code> <code>defaultShowBars</code></td><td><code>true</code></td><td>バーと矢印を出すか。<code>onShowBarsChange</code> で通知</td></tr>
+                            <tr><td><code>barLabel</code></td><td>表示名か期間</td><td>バーの中の文字 <code>(bar, task)</code></td></tr>
+                            <tr><td><code>colors</code></td><td>8 色</td><td>編集画面で選べる色</td></tr>
+                            <tr><td><code>theme</code></td><td><code>"system"</code></td><td>配色</td></tr>
+                            <tr><td><code>locale</code> <code>labels</code></td><td><code>"en"</code></td><td>言語と文言</td></tr>
+                            <tr><td><code>toolbar</code></td><td><code>true</code></td><td><code>false</code> で隠す。配列で <code>addTask</code> <code>undo</code> <code>mode</code> <code>collapse</code> <code>bars</code> <code>scale</code> <code>today</code> <code>fullscreen</code> から選ぶ</td></tr>
+                            <tr><td><code>toolbarExtra</code></td><td>—</td><td>ツールバーの右端に足す部品</td></tr>
+                            <tr><td><code>statusBar</code></td><td><code>true</code></td><td>下端の状態表示</td></tr>
+                            <tr><td><code>components</code></td><td>—</td><td>部品の差し替え</td></tr>
+                            <tr><td><code>className</code> <code>style</code></td><td>—</td><td>いちばん外側の要素に付く</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>操作と状態</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>名前</th><th>既定</th><th>内容</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>readOnly</code></td><td><code>false</code></td><td>編集をすべて止める</td></tr>
+                            <tr><td><code>features</code></td><td>上の表</td><td>操作ごとの可否</td></tr>
+                            <tr><td><code>mode</code> <code>defaultMode</code></td><td><code>"select"</code></td><td><code>"link"</code> はバーのどこからでも矢印、<code>"copy"</code> は続けてコピー。<code>onModeChange</code> で通知</td></tr>
+                            <tr><td><code>allowOverlap</code></td><td><code>true</code></td><td>同じ行での重なりを許すか</td></tr>
+                            <tr><td><code>linkTypes</code></td><td>start-to-finish 以外</td><td>引ける矢印の種類</td></tr>
+                            <tr><td><code>taskMoveScope</code></td><td><code>"any"</code></td><td><code>"siblings"</code> で、同じ親の中だけの並べ替えにする</td></tr>
+                            <tr><td><code>confirmDelete</code></td><td><code>"task"</code></td><td>消す前に確認するもの。<code>"always"</code> <code>"never"</code></td></tr>
+                            <tr><td><code>confirm</code></td><td>内蔵の画面</td><td>確認の出し方 <code>(message)</code></td></tr>
+                            <tr><td><code>menuItems</code></td><td>—</td><td>メニューの項目 <code>(target, defaults)</code></td></tr>
+                            <tr><td><code>collapsedIds</code></td><td>なし</td><td>たたむ行。<code>defaultCollapsedIds</code> と <code>onCollapsedChange</code> もある</td></tr>
+                            <tr><td><code>selection</code></td><td><code>null</code></td><td>選択。<code>defaultSelection</code> と <code>onSelectionChange</code> もある</td></tr>
+                            <tr><td><code>onTaskClick</code> など</td><td>—</td><td>クリックの通知。<code>onBarClick</code> <code>onEventClick</code> もある</td></tr>
+                            <tr><td><code>onNotice</code></td><td>—</td><td>受け付けなかった理由など</td></tr>
+                            <tr><td><code>onKeyDown</code></td><td>—</td><td>キー操作の前。<code>preventDefault()</code> で止める</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </main>
+        </div>
+    </body>
+</html>

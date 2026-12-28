@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Demo — voxgantt</title>
+        <meta name="description" content="Try voxgantt, a Gantt chart for React 19, in the browser." />
+        <link rel="canonical" href="https://lembryo.github.io/voxgantt/demo/" />
+        <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+        <link
+            rel="stylesheet"
+            href="https://unpkg.com/@lembryo/voxgantt@0.1.0/dist/voxgantt.css"
+        />
+        <link rel="stylesheet" href="../styles.css" />
+    </head>
+    <body class="demo">
+        <header>
+            <h1>voxgantt demo</h1>
+            <label
+                >Language
+                <select id="locale">
+                    <option value="en">English</option>
+                    <option value="ja">日本語</option>
+                </select>
+            </label>
+            <label
+                >Theme
+                <select id="theme">
+                    <option value="system">System</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                </select>
+            </label>
+            <label
+                >Rows
+                <select id="rows">
+                    <option value="0">Sample</option>
+                    <option value="5000">5,000</option>
+                </select>
+            </label>
+            <label><input type="checkbox" id="readonly" /> Read only</label>
+            <a id="docs" href="../en/">Documentation</a>
+        </header>
+        <div id="chart"></div>
+        <script src="https://unpkg.com/@lembryo/voxgantt@0.1.0/dist/voxgantt.standalone.iife.js"></script>
+        <script src="demo.js"></script>
+    </body>
+</html>

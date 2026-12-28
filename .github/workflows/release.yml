@@ -1,0 +1,30 @@
+# GitHub で Release を公開したとき（または手動で実行したとき）に npm へ公開する。
+# リポジトリの Secrets に NPM_TOKEN が必要。
+name: Release
+
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+
+# id-token は npm の provenance（どこでビルドされたかの証明）に使う。
+permissions:
+    contents: read
+    id-token: write
+
+jobs:
+    publish:
+        runs-on: ubuntu-latest
+        # フォーク先では動かさない。
+        if: github.repository == 'lembryo/voxgantt'
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+                  registry-url: https://registry.npmjs.org
+            - run: npm ci
+            # 公開前の検査（lint・型・テスト・ビルド）は prepublishOnly で走る。
+            - run: npm publish --provenance
+              env:
+                  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

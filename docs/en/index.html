@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>voxgantt guide — Gantt chart for React 19</title>
+        <meta name="description" content="Install voxgantt, shape the data, save changes, restyle it, and look up every prop." />
+        <link rel="canonical" href="https://lembryo.github.io/voxgantt/en/" />
+        <link rel="alternate" hreflang="ja" href="https://lembryo.github.io/voxgantt/ja/" />
+        <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+        <link rel="stylesheet" href="../styles.css" />
+    </head>
+    <body>
+        <div class="page">
+            <nav class="side" aria-label="Contents">
+                <strong>voxgantt</strong>
+                <ul>
+                    <li><a href="#start">Getting started</a></li>
+                    <li><a href="#data">Data</a></li>
+                    <li><a href="#change">Receiving changes</a></li>
+                    <li><a href="#time">Period and scale</a></li>
+                    <li><a href="#columns">Table columns</a></li>
+                    <li><a href="#style">Styling</a></li>
+                    <li><a href="#control">Limiting operations</a></li>
+                    <li><a href="#replace">Replacing parts</a></li>
+                    <li><a href="#handle">Controlling from outside</a></li>
+                    <li><a href="#vanilla">Without React</a></li>
+                    <li><a href="#keys">Mouse and keyboard</a></li>
+                    <li><a href="#props">All props</a></li>
+                </ul>
+                <a href="../demo/?lang=en">Demo</a> ・ <a href="../ja/">日本語</a> ・
+                <a href="https://github.com/lembryo/voxgantt">GitHub</a>
+            </nav>
+            <main>
+                <h1>voxgantt guide</h1>
+                <p>
+                    voxgantt is a Gantt chart for React 19. It draws the data you pass in and hands back new data each time the user edits it.
+                </p>
+                <img src="../screenshot.png" width="1200" height="630" alt="voxgantt showing rows, bars, links and an event" />
+
+                <h2 id="start">Getting started</h2>
+                <pre><code>npm install @lembryo/voxgantt</code></pre>
+                <pre><code>import { useState } from "react"
+import { VoxGantt, type GanttData } from "@lembryo/voxgantt"
+import "@lembryo/voxgantt/styles.css"
+
+const initial: GanttData = {
+    tasks: [
+        { id: "design", name: "Design" },
+        { id: "ui", name: "UI", parentId: "design" },
+    ],
+    bars: [{ id: "b1", taskId: "ui", start: "2026-05-01", end: "2026-05-08" }],
+}
+
+export const App = () =&gt; {
+    const [data, setData] = useState(initial)
+    return (
+        &lt;div style={{ height: 480 }}&gt;
+            &lt;VoxGantt data={data} onChange={setData} /&gt;
+        &lt;/div&gt;
+    )
+}</code></pre>
+                <p class="note">The chart takes its height from its parent. <strong>Give the parent a height.</strong></p>
+                <p>
+                    Nothing changes on screen until you put the value from <code>onChange</code> back into <code>data</code>. If you would rather not hold the state, pass <code>defaultData</code> instead of <code>data</code>.
+                </p>
+
+                <h2 id="data">Data</h2>
+                <p>The data is four arrays. Every date is a <code>"YYYY-MM-DD"</code> string, and the end date is part of the period.</p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Array</th><th>Contents</th><th>Fields (? is optional)</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>tasks</code></td><td>Rows</td><td><code>id</code> <code>name</code> <code>parentId?</code> <code>color?</code> <code>readOnly?</code> <code>className?</code> <code>data?</code></td></tr>
+                            <tr><td><code>bars</code></td><td>Periods. A row can hold any number</td><td><code>id</code> <code>taskId</code> <code>start</code> <code>end</code> <code>label?</code> <code>note?</code> <code>color?</code> <code>variant?</code> <code>progress?</code> <code>milestone?</code> <code>readOnly?</code> <code>className?</code> <code>data?</code></td></tr>
+                            <tr><td><code>links?</code></td><td>Arrows from bar to bar</td><td><code>id</code> <code>from</code> <code>to</code> <code>type?</code> <code>color?</code> <code>className?</code> <code>data?</code></td></tr>
+                            <tr><td><code>events?</code></td><td>Dated events under the header. Passing an array, even an empty one, shows the event row</td><td><code>id</code> <code>date</code> <code>title</code> <code>color?</code> <code>className?</code> <code>data?</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <ul>
+                    <li>Nest rows with <code>parentId</code>, to any depth. Rows keep the order of the array.</li>
+                    <li>A parent row without bars shows a line spanning its descendants. That period is never written to your data.</li>
+                    <li><code>variant</code> is <code>"solid"</code> or <code>"dashed"</code>.</li>
+                    <li><code>milestone: true</code> draws a diamond on the <code>start</code> date.</li>
+                    <li><code>type</code> is <code>"finish-to-start"</code> (default), <code>"start-to-start"</code>, <code>"finish-to-finish"</code> or <code>"start-to-finish"</code>.</li>
+                    <li><code>data</code> is yours, for anything your app needs to carry.</li>
+                </ul>
+                <h3>Guides</h3>
+                <p>A guide is a dashed frame that cannot be edited. Use it to show an estimate, for example.</p>
+                <pre><code>import { startFromDuration } from "@lembryo/voxgantt"
+
+&lt;VoxGantt
+    data={data}
+    guides={[
+        {
+            taskId: "ui",
+            start: startFromDuration("2026-05-20", 10, isDayOff), // 10 working days, ending May 20
+            end: "2026-05-20",
+            label: "10 days",
+        },
+    ]}
+/&gt;</code></pre>
+
+                <h2 id="change">Receiving changes</h2>
+                <p>
+                    <code>onChange(next, change)</code> is called once per finished operation. <code>next</code> is the whole data after the change. The data you passed in is never mutated.
+                </p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Field of <code>change</code></th><th>Contents</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>type</code></td><td><code>task.add</code> <code>task.update</code> <code>task.move</code> <code>task.duplicate</code> <code>task.delete</code> <code>bar.add</code> <code>bar.update</code> <code>bar.delete</code> <code>link.add</code> <code>link.delete</code> <code>event.add</code> <code>event.update</code> <code>event.delete</code> <code>undo</code> <code>redo</code></td></tr>
+                            <tr><td><code>id</code></td><td>The affected id. Absent for <code>undo</code> and <code>redo</code></td></tr>
+                            <tr><td><code>previous</code></td><td>The data before the change</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>Saving only what changed</h3>
+                <pre><code>onChange={(next, change) =&gt; {
+    setData(next)
+    const { tasks, bars, links, events } = diffGanttData(change.previous, next)
+    // Each has added / updated / removed arrays. tasks also has reordered.
+    save({ tasks, bars, links, events })
+}}</code></pre>
+                <h3>Checking before it is applied</h3>
+                <p>
+                    Return <code>false</code> from <code>onBeforeChange</code> to cancel a change, or return data to use that instead. It is not called for undo and redo.
+                </p>
+                <pre><code>onBeforeChange={(next, change) =&gt; {
+    if (change.type === "bar.delete" &amp;&amp; isApproved(change.id)) return false
+}}</code></pre>
+                <h3>Choosing ids</h3>
+                <p>New rows and bars get a UUID. Pass <code>createId</code> to make your own.</p>
+                <h3>Changing data from outside</h3>
+                <p>
+                    Just pass different <code>data</code>. If the contents change by any route other than <code>onChange</code>, the undo history is dropped, so that undo cannot bring back a stale state.
+                </p>
+                <p>Functions such as <code>addTask</code>, <code>updateBar</code> and <code>moveTask</code> are exported too. They follow the same rules as the chart.</p>
+
+                <h2 id="time">Period and scale</h2>
+                <pre><code>&lt;VoxGantt
+    data={data}
+    startDate="2026-04-01"
+    endDate="2027-03-31"
+    defaultScale="week"
+    holidays={["2026-12-25", { date: "2027-01-01", name: "New Year's Day" }]}
+    isTaskDayOff={(date, task) =&gt; task.data?.offDays?.includes(date)}
+/&gt;</code></pre>
+                <ul>
+                    <li>Without <code>startDate</code> and <code>endDate</code>, the period comes from the data.</li>
+                    <li>The month scale splits a month into four columns, from the 1st, 8th, 15th and 22nd. Set <code>columnsPerMonth</code> to 1 or 2 for fewer.</li>
+                    <li>Dragging snaps to days. Use <code>snap="column"</code> to snap to the columns of the scale.</li>
+                    <li>No holiday calendar is included. Pass your own in <code>holidays</code>.</li>
+                </ul>
+
+                <h2 id="columns">Table columns</h2>
+                <p>
+                    The built-in columns are <code>name</code>, <code>start</code>, <code>end</code>, <code>duration</code> and <code>progress</code>. You can add your own. A column with <code>parse</code> can be edited by double-clicking.
+                </p>
+                <pre><code>&lt;VoxGantt
+    columns={[
+        "name",
+        { id: "start", width: 80 }, // built-in columns change only where you say
+        {
+            id: "owner",
+            header: "Owner",
+            width: 90,
+            value: ({ task }) =&gt; task.data?.owner,
+            parse: (text, { task }) =&gt;
+                text.length &gt; 10 ? "10 characters at most" : { data: { ...task.data, owner: text } },
+        },
+    ]}
+/&gt;</code></pre>
+                <p>When <code>parse</code> returns a string, the input is refused and the string is shown as the reason. To change only the display, use <code>render</code>.</p>
+
+                <h2 id="style">Styling</h2>
+                <p>Override the CSS variables. A single class is enough.</p>
+                <pre><code>.my-gantt {
+    --vox-color-accent: #b5476b;
+    --vox-color-bar: #b5476b;
+    --vox-radius: 10px;
+}</code></pre>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>For</th><th>Variables</th></tr></thead>
+                        <tbody>
+                            <tr><td>Base colors</td><td><code>--vox-color-bg</code> <code>--vox-color-fg</code> <code>--vox-color-muted</code> <code>--vox-color-border</code> <code>--vox-color-grid</code> <code>--vox-color-header-bg</code> <code>--vox-color-hover</code> <code>--vox-color-selection-bg</code></td></tr>
+                            <tr><td>Controls</td><td><code>--vox-color-accent</code> <code>--vox-color-accent-fg</code> <code>--vox-color-danger</code> <code>--vox-color-ok</code></td></tr>
+                            <tr><td>Chart</td><td><code>--vox-color-bar</code> <code>--vox-color-bar-fg</code> <code>--vox-color-summary</code> <code>--vox-color-guide</code> <code>--vox-color-link</code> <code>--vox-color-event</code> <code>--vox-color-today</code></td></tr>
+                            <tr><td>Days off</td><td><code>--vox-color-holiday</code> <code>--vox-color-saturday</code> <code>--vox-color-holiday-bg</code> <code>--vox-color-saturday-bg</code> <code>--vox-color-task-day-off-bg</code></td></tr>
+                            <tr><td>Text and size</td><td><code>--vox-font-family</code> <code>--vox-font-size</code> <code>--vox-radius</code> <code>--vox-indent</code> <code>--vox-tier-height</code> <code>--vox-events-height</code> <code>--vox-shadow</code> <code>--vox-focus-ring</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <ul>
+                    <li><code>theme</code> is <code>"light"</code>, <code>"dark"</code> or <code>"system"</code> (default).</li>
+                    <li>Rows, bars, links and events each accept a <code>className</code>.</li>
+                    <li>Set heights with <code>rowHeight</code> and <code>barHeight</code>, and column width with <code>columnWidth</code>.</li>
+                    <li>Change any text through <code>labels</code>. For Japanese, use <code>locale="ja"</code>.</li>
+                </ul>
+
+                <h2 id="control">Limiting operations</h2>
+                <p>
+                    <code>readOnly</code> stops all editing. Put <code>readOnly: true</code> on a row or bar to lock just that one. To choose per operation, use <code>features</code>.
+                </p>
+                <pre><code>&lt;VoxGantt features={{ taskDelete: false, linkCreate: false, barMoveRow: true }} /&gt;</code></pre>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>For</th><th>Keys of <code>features</code></th></tr></thead>
+                        <tbody>
+                            <tr><td>Rows</td><td><code>taskAdd</code> <code>taskEdit</code> <code>taskMove</code> <code>taskDuplicate</code> <code>taskDelete</code></td></tr>
+                            <tr><td>Bars</td><td><code>barCreate</code> <code>barEdit</code> <code>barMove</code> <code>barMoveRow</code> <code>barResize</code> <code>barCopy</code> <code>barDelete</code></td></tr>
+                            <tr><td>Links</td><td><code>linkCreate</code> <code>linkDelete</code></td></tr>
+                            <tr><td>Other</td><td><code>eventEdit</code> <code>undo</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>All are <code>true</code> by default except <code>barMoveRow</code>, which lets a bar be dragged to another row.</p>
+                <ul>
+                    <li><code>allowOverlap={false}</code> refuses overlapping bars in a row. By default they are stacked.</li>
+                    <li>A link is refused when it would form a loop, or when the same link already exists.</li>
+                    <li>The reason for a refusal appears in the status bar and is passed to <code>onNotice</code>.</li>
+                </ul>
+                <p class="note">These settings only limit the screen. Enforce rules that matter on your server as well.</p>
+
+                <h2 id="replace">Replacing parts</h2>
+                <p>Bar contents and both editors can be your own components.</p>
+                <pre><code>const MyEditor = ({ bar, onSave, onClose }: BarEditorProps) =&gt; (
+    &lt;MyDialog onClose={onClose}&gt;
+        &lt;button
+            onClick={() =&gt; {
+                const error = onSave({ ...bar, label: "Fixed" })
+                if (error) alert(error)
+                else onClose()
+            }}
+        &gt;
+            Save
+        &lt;/button&gt;
+    &lt;/MyDialog&gt;
+)
+
+&lt;VoxGantt components={{ BarEditor: MyEditor, EventEditor: null }} /&gt;</code></pre>
+                <ul>
+                    <li><code>BarContent</code> is the inside of a bar, <code>BarEditor</code> the bar editor and <code>EventEditor</code> the event editor.</li>
+                    <li>Define the components outside your own component. Defined inside, they lose their input on every render.</li>
+                    <li>Pass <code>null</code> to leave an editor out. Dragging over empty cells then adds a bar right away.</li>
+                </ul>
+                <h3>Menus and toolbar</h3>
+                <pre><code>&lt;VoxGantt
+    toolbar={["scale", "today", "undo"]}
+    toolbarExtra={&lt;button onClick={print}&gt;Print&lt;/button&gt;}
+    menuItems={(target, defaults) =&gt;
+        target.type === "bar"
+            ? [...defaults, { id: "open", label: "Open details", onSelect: () =&gt; open(target.bar.id) }]
+            : defaults
+    }
+/&gt;</code></pre>
+
+                <h2 id="handle">Controlling from outside</h2>
+                <pre><code>const ref = useRef&lt;VoxGanttHandle&gt;(null)
+
+&lt;VoxGantt ref={ref} /&gt;
+&lt;button onClick={() =&gt; ref.current?.scrollToToday()}&gt;Today&lt;/button&gt;</code></pre>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Function</th><th>What it does</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>getData()</code></td><td>Returns the current data</td></tr>
+                            <tr><td><code>undo()</code> <code>redo()</code></td><td>Undo and redo</td></tr>
+                            <tr><td><code>scrollToDate(date)</code></td><td>Brings a date into view. See also <code>scrollToToday()</code></td></tr>
+                            <tr><td><code>scrollToTask(id)</code></td><td>Brings a row into view, opening collapsed parents. See also <code>scrollToBar(id)</code></td></tr>
+                            <tr><td><code>select(selection)</code></td><td>Selects a row, bar or link. <code>null</code> clears it</td></tr>
+                            <tr><td><code>openBarEditor(id)</code></td><td>Opens the bar editor</td></tr>
+                            <tr><td><code>expandAll()</code></td><td>Opens every row. <code>collapseAll()</code> closes them</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h2 id="vanilla">Without React</h2>
+                <p>Use the build that contains React. Options have the same names as the props, and edits appear on screen by themselves.</p>
+                <pre><code>&lt;link rel="stylesheet" href="https://unpkg.com/@lembryo/voxgantt/dist/voxgantt.css" /&gt;
+&lt;div id="chart" style="height: 480px"&gt;&lt;/div&gt;
+&lt;script src="https://unpkg.com/@lembryo/voxgantt"&gt;&lt;/script&gt;
+&lt;script&gt;
+    const gantt = VoxGantt.createGantt(document.getElementById("chart"), {
+        data: { tasks: [], bars: [] },
+        onChange: (next, change) =&gt; console.log(change.type, next),
+    })
+    gantt.setOptions({ readOnly: true }) // changes only what you pass
+    gantt.destroy() // cleans up
+&lt;/script&gt;</code></pre>
+                <p>With a bundler, <code>import { createGantt } from "@lembryo/voxgantt/standalone"</code>. The returned object also has the functions listed under “Controlling from outside”.</p>
+
+                <h2 id="keys">Mouse and keyboard</h2>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Input</th><th>Result</th></tr></thead>
+                        <tbody>
+                            <tr><td>Drag over empty cells</td><td>Create a bar. Double-click makes one column</td></tr>
+                            <tr><td>Drag a bar</td><td>Move it. From an edge, resize. With <kbd>Ctrl</kbd>, copy</td></tr>
+                            <tr><td>Drag the dot beside a bar</td><td>Draw a link</td></tr>
+                            <tr><td>Double-click a bar</td><td>Open the editor</td></tr>
+                            <tr><td>Drag the grip of a row</td><td>Reorder or change the level</td></tr>
+                            <tr><td>Right-click</td><td>Menu (<kbd>Shift</kbd>+<kbd>F10</kbd> on the keyboard)</td></tr>
+                            <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Select a row</td></tr>
+                            <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Open a row or go to its bars; close a row or go to its parent</td></tr>
+                            <tr><td><kbd>Enter</kbd> <kbd>F2</kbd></td><td>Rename a row, edit a bar</td></tr>
+                            <tr><td><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd></td><td>Move a bar by a day (with <kbd>Shift</kbd>, only its end), or change a row’s level</td></tr>
+                            <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Reorder a row</td></tr>
+                            <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>V</kbd></td><td>Copy a bar, paste it into the selected row</td></tr>
+                            <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo. Redo with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td></tr>
+                            <tr><td><kbd>Delete</kbd></td><td>Delete the selection. Rows ask first</td></tr>
+                            <tr><td><kbd>Esc</kbd></td><td>Cancel a drag, clear the selection, leave full screen</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>On a Mac, read <kbd>Ctrl</kbd> as <kbd>⌘</kbd>. On touch screens, tap a bar to select it, then drag it. Dragging over empty cells scrolls, so create bars with a double tap.</p>
+
+                <h2 id="props">All props</h2>
+                <p>Every prop is optional. The exact types ship with the package.</p>
+                <h3>Data</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Name</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>data</code></td><td>—</td><td>The data to show</td></tr>
+                            <tr><td><code>defaultData</code></td><td>empty</td><td>Initial data when <code>data</code> is not passed</td></tr>
+                            <tr><td><code>onChange</code></td><td>—</td><td>Reports a change <code>(next, change)</code></td></tr>
+                            <tr><td><code>onBeforeChange</code></td><td>—</td><td>Before a change is applied. Can cancel or replace it</td></tr>
+                            <tr><td><code>guides</code></td><td>—</td><td>Dashed frames</td></tr>
+                            <tr><td><code>createId</code></td><td>UUID</td><td>Makes new ids <code>(kind)</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>Period and scale</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Name</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>startDate</code> <code>endDate</code></td><td>from data</td><td>The period to show</td></tr>
+                            <tr><td><code>initialDate</code></td><td>today</td><td>The date in view at first</td></tr>
+                            <tr><td><code>scale</code> <code>defaultScale</code></td><td><code>"day"</code></td><td><code>"day"</code> <code>"week"</code> <code>"month"</code>. Reported by <code>onScaleChange</code></td></tr>
+                            <tr><td><code>weekStartsOn</code></td><td><code>1</code></td><td>First day of the week. 0 is Sunday</td></tr>
+                            <tr><td><code>columnsPerMonth</code></td><td><code>4</code></td><td>Columns per month: 1, 2 or 4</td></tr>
+                            <tr><td><code>columnWidth</code></td><td>30 / 56 / 40</td><td>Column width, as a number or per scale</td></tr>
+                            <tr><td><code>snap</code></td><td><code>"day"</code></td><td>Drag step. <code>"column"</code> follows the scale</td></tr>
+                            <tr><td><code>holidays</code></td><td>—</td><td>Holidays</td></tr>
+                            <tr><td><code>weekend</code></td><td><code>[0, 6]</code></td><td>Weekdays to color</td></tr>
+                            <tr><td><code>isTaskDayOff</code></td><td>—</td><td>Days off for one row, colored in the day scale</td></tr>
+                            <tr><td><code>showToday</code></td><td><code>true</code></td><td>The line for today</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>Appearance</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Name</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>columns</code></td><td>name, start, end</td><td>Columns of the table</td></tr>
+                            <tr><td><code>tableWidth</code></td><td>sum of columns</td><td>Initial width of the table</td></tr>
+                            <tr><td><code>rowHeight</code> <code>barHeight</code></td><td>36 / 20</td><td>Heights of rows and bars</td></tr>
+                            <tr><td><code>showSummary</code></td><td><code>true</code></td><td>The line spanning a parent’s descendants</td></tr>
+                            <tr><td><code>showBars</code> <code>defaultShowBars</code></td><td><code>true</code></td><td>Whether bars and links are shown. Reported by <code>onShowBarsChange</code></td></tr>
+                            <tr><td><code>barLabel</code></td><td>label or period</td><td>Text in a bar <code>(bar, task)</code></td></tr>
+                            <tr><td><code>colors</code></td><td>8 colors</td><td>Colors offered in the editors</td></tr>
+                            <tr><td><code>theme</code></td><td><code>"system"</code></td><td>Color scheme</td></tr>
+                            <tr><td><code>locale</code> <code>labels</code></td><td><code>"en"</code></td><td>Language and texts</td></tr>
+                            <tr><td><code>toolbar</code></td><td><code>true</code></td><td><code>false</code> hides it. An array picks from <code>addTask</code> <code>undo</code> <code>mode</code> <code>collapse</code> <code>bars</code> <code>scale</code> <code>today</code> <code>fullscreen</code></td></tr>
+                            <tr><td><code>toolbarExtra</code></td><td>—</td><td>Your controls at the right end of the toolbar</td></tr>
+                            <tr><td><code>statusBar</code></td><td><code>true</code></td><td>The status bar at the bottom</td></tr>
+                            <tr><td><code>components</code></td><td>—</td><td>Replacement parts</td></tr>
+                            <tr><td><code>className</code> <code>style</code></td><td>—</td><td>Set on the outermost element</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <h3>Operations and state</h3>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Name</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>readOnly</code></td><td><code>false</code></td><td>Stops all editing</td></tr>
+                            <tr><td><code>features</code></td><td>see above</td><td>Allows or stops each operation</td></tr>
+                            <tr><td><code>mode</code> <code>defaultMode</code></td><td><code>"select"</code></td><td><code>"link"</code> draws links from anywhere on a bar, <code>"copy"</code> copies repeatedly. Reported by <code>onModeChange</code></td></tr>
+                            <tr><td><code>allowOverlap</code></td><td><code>true</code></td><td>Whether bars in a row may overlap</td></tr>
+                            <tr><td><code>linkTypes</code></td><td>all but start-to-finish</td><td>Link types that can be drawn</td></tr>
+                            <tr><td><code>taskMoveScope</code></td><td><code>"any"</code></td><td><code>"siblings"</code> keeps rows under the same parent</td></tr>
+                            <tr><td><code>confirmDelete</code></td><td><code>"task"</code></td><td>What to confirm before deleting. Also <code>"always"</code> <code>"never"</code></td></tr>
+                            <tr><td><code>confirm</code></td><td>built in</td><td>How to ask <code>(message)</code></td></tr>
+                            <tr><td><code>menuItems</code></td><td>—</td><td>Menu items <code>(target, defaults)</code></td></tr>
+                            <tr><td><code>collapsedIds</code></td><td>none</td><td>Collapsed rows. Also <code>defaultCollapsedIds</code> and <code>onCollapsedChange</code></td></tr>
+                            <tr><td><code>selection</code></td><td><code>null</code></td><td>The selection. Also <code>defaultSelection</code> and <code>onSelectionChange</code></td></tr>
+                            <tr><td><code>onTaskClick</code></td><td>—</td><td>Reports a click. Also <code>onBarClick</code> and <code>onEventClick</code></td></tr>
+                            <tr><td><code>onNotice</code></td><td>—</td><td>Reasons for refusals and other notices</td></tr>
+                            <tr><td><code>onKeyDown</code></td><td>—</td><td>Before the built-in keys. <code>preventDefault()</code> stops them</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </main>
+        </div>
+    </body>
+</html>
