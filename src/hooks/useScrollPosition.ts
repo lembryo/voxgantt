@@ -1,90 +1,93 @@
-import { useRef, type RefObject } from "react"
-import { parseDay } from "../core/dates"
-import type { Timeline } from "../core/timeline"
-import type { GanttState } from "../state/types"
-import { useIsomorphicLayoutEffect } from "./useControlled"
+import { useLayoutEffect, useRef, type RefObject } from "react"
+import type { Reveal } from "../engine/state"
+import type { GanttView } from "../engine/view"
+import { parseDay } from "../model/dates"
+import { barRect } from "../model/layout"
+import type { Timeline } from "../model/timeline"
 
-type Position = {
+type Memory = {
     timeline: Timeline
     left: number
-    /** 前に中央へ置こうとした日と、そのとき実際に止まった位置。 */
-    settled?: { day: number; left: number }
+    /** 前に中央へ置いた日と、そのとき実際に止まった位置。 */
+    centered: { day: number; left: number } | null
 }
 
 /**
  * スクロール位置の管理。
  * - 最初は initialDate（無ければ今日）を左端の近くに出す
  * - 目盛りや期間が変わっても、見ていた日を画面の中央に保つ
- * - 頼まれた行・バー・日付（reveal）を見える位置に出す
+ * - 頼まれたもの（reveal）を見える位置に出す
  *
  * 戻り値は、枠の onScroll に渡す関数。
  */
 export const useScrollPosition = (
-    gantt: GanttState,
+    view: GanttView,
     scrollerRef: RefObject<HTMLDivElement | null>,
-    headerRef: RefObject<HTMLDivElement | null>,
+    headRef: RefObject<HTMLDivElement | null>,
     tableWidth: number,
 ): (() => void) => {
-    const { timeline, reveal, size, props, today, rowIndex, bars } = gantt
-    const last = useRef<Position | null>(null)
+    const { timeline, layout, bars, state, options, today } = view
+    const { reveal } = state
+    const memory = useRef<Memory | null>(null)
+    const done = useRef<Reveal | null>(null)
 
     const showDate = (el: HTMLElement, day: number) => {
-        el.scrollLeft = timeline.dayToX(day) - timeline.columnWidth * 2
+        el.scrollLeft = timeline.xOf(day) - timeline.columnWidth * 2
     }
 
-    useIsomorphicLayoutEffect(() => {
+    useLayoutEffect(() => {
         const el = scrollerRef.current
-        if (!el) return
-        const before = last.current
-        let day: number | undefined
-        if (!before) {
-            const initial = parseDay(props.initialDate) ?? today
-            if (initial >= timeline.start && initial <= timeline.end) showDate(el, initial)
-        } else {
+        if (!el || memory.current?.timeline === timeline) return
+        const before = memory.current
+        let centered: Memory["centered"] = null
+        if (before) {
             const half = (el.clientWidth - tableWidth) / 2
-            // 全体が画面に収まる目盛りでは中央に置けない。動かされていなければ、元の日を使い続ける。
-            const { settled } = before
-            day =
-                settled?.left === before.left
-                    ? settled.day
-                    : before.timeline.xToDay(before.left + half)
-            el.scrollLeft = timeline.dayToX(day) - half
-        }
-        const left = el.scrollLeft
-        last.current = { timeline, left, settled: day === undefined ? undefined : { day, left } }
-    }, [timeline])
-
-    useIsomorphicLayoutEffect(() => {
-        const el = scrollerRef.current
-        if (!el || !reveal) return
-        const showRow = (taskId: string) => {
-            const row = rowIndex.get(taskId)
-            if (row === undefined) return
-            const visible = el.clientHeight - (headerRef.current?.offsetHeight ?? 0)
-            const top = row * size.rowHeight
-            const bottom = top + size.rowHeight
-            if (top < el.scrollTop) el.scrollTop = top
-            else if (bottom > el.scrollTop + visible) el.scrollTop = bottom - visible
-        }
-        if (reveal.kind === "date") {
-            showDate(el, reveal.day)
-        } else if (reveal.kind === "task") {
-            showRow(reveal.id)
+            // 全体が収まる目盛りでは、その日を中央に置けない。
+            // 利用者が動かしていなければ元の日を覚えておき、目盛りを戻したときに戻れるようにする。
+            const day =
+                before.centered?.left === before.left
+                    ? before.centered.day
+                    : before.timeline.dayAt(before.left + half)
+            el.scrollLeft = timeline.xOf(day) - half
+            centered = { day, left: el.scrollLeft }
         } else {
-            const placed = bars.byId.get(reveal.id)
-            if (!placed) return
-            showRow(placed.bar.taskId)
-            const visible = el.clientWidth - tableWidth
-            const left = timeline.dayToX(placed.start)
-            const right = timeline.dayToX(placed.end + 1)
-            if (left < el.scrollLeft || right > el.scrollLeft + visible) {
-                el.scrollLeft = left - Math.max(24, (visible - (right - left)) / 3)
-            }
+            const initial = parseDay(options.initialDate) ?? today
+            if (initial >= timeline.start && initial <= timeline.end) showDate(el, initial)
         }
-    }, [reveal])
+        memory.current = { timeline, left: el.scrollLeft, centered }
+    })
+
+    useLayoutEffect(() => {
+        const el = scrollerRef.current
+        if (!el || !reveal || done.current === reveal) return
+        if (reveal.type === "date") {
+            done.current = reveal
+            showDate(el, reveal.day)
+            return
+        }
+        const placed = reveal.type === "bar" ? bars.byId.get(reveal.id) : undefined
+        const row = layout.find(placed ? placed.bar.taskId : reveal.id)
+        // 足したばかりの行は、ホストがデータを戻すまで現れない。現れたときに出す。
+        if (!row) return
+        done.current = reveal
+
+        const visible = el.clientHeight - (headRef.current?.offsetHeight ?? 0)
+        const bottom = row.top + row.height
+        if (row.top < el.scrollTop) el.scrollTop = row.top
+        else if (bottom > el.scrollTop + visible) el.scrollTop = bottom - visible
+
+        const rect = placed && barRect(timeline, layout, placed)
+        if (!rect) return
+        const width = el.clientWidth - tableWidth
+        if (rect.x < el.scrollLeft || rect.x + rect.width > el.scrollLeft + width) {
+            el.scrollLeft = rect.x - Math.max(24, (width - rect.width) / 3)
+        }
+    })
 
     // 期間が縮むと、ブラウザが先に scrollLeft を詰めてしまう。直前の値を自分で覚えておく。
     return () => {
-        if (last.current && scrollerRef.current) last.current.left = scrollerRef.current.scrollLeft
+        if (memory.current && scrollerRef.current) {
+            memory.current.left = scrollerRef.current.scrollLeft
+        }
     }
 }

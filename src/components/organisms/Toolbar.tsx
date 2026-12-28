@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { useGanttContext } from "../../state/context"
+import { useGantt } from "../../hooks/useGantt"
 import type { ToolbarItem } from "../../types"
 import { Button, IconButton } from "../atoms/Button"
 import { SegmentedControl } from "../molecules/SegmentedControl"
@@ -15,16 +15,18 @@ const DEFAULT_ITEMS: ToolbarItem[] = [
     "fullscreen",
 ]
 
+/** 既定のツールバー。props.toolbar で、出すものと順番を選べる。 */
 export const Toolbar = () => {
-    const gantt = useGanttContext()
-    const { props, labels, actions, can } = gantt
+    const { view, actions, props } = useGantt()
+    const { labels, can, mode, scale, showBars } = view
+    const { fullscreen } = view.state
     if (props.toolbar === false) return null
     const items = Array.isArray(props.toolbar) ? props.toolbar : DEFAULT_ITEMS
 
     const render: Record<ToolbarItem, () => ReactNode> = {
         addTask: () =>
             can("taskAdd") && (
-                <Button icon="plus" onClick={actions.addRootTask}>
+                <Button icon="plus" onClick={() => actions.addTask()}>
                     {labels.addTask}
                 </Button>
             ),
@@ -34,13 +36,13 @@ export const Toolbar = () => {
                     <IconButton
                         icon="undo"
                         label={labels.undo}
-                        disabled={!gantt.canUndo}
+                        disabled={!view.canUndo}
                         onClick={actions.undo}
                     />
                     <IconButton
                         icon="redo"
                         label={labels.redo}
-                        disabled={!gantt.canRedo}
+                        disabled={!view.canRedo}
                         onClick={actions.redo}
                     />
                 </>
@@ -55,9 +57,9 @@ export const Toolbar = () => {
                 options.length > 1 && (
                     <SegmentedControl
                         label={labels.modeGroup}
-                        value={gantt.mode}
+                        value={mode}
                         options={options}
-                        onChange={gantt.setMode}
+                        onChange={actions.setMode}
                     />
                 )
             )
@@ -73,27 +75,24 @@ export const Toolbar = () => {
             </>
         ),
         bars: () => (
-            <Button
-                aria-pressed={gantt.showBars}
-                onClick={() => gantt.setShowBars(!gantt.showBars)}
-            >
+            <Button aria-pressed={showBars} onClick={() => actions.setShowBars(!showBars)}>
                 {labels.showBars}
             </Button>
         ),
         scale: () => (
             <SegmentedControl
                 label={labels.scaleGroup}
-                value={gantt.scale}
+                value={scale}
                 options={[
                     { value: "day", label: labels.scaleDay },
                     { value: "week", label: labels.scaleWeek },
                     { value: "month", label: labels.scaleMonth },
                 ]}
-                onChange={gantt.setScale}
+                onChange={actions.setScale}
             />
         ),
         today: () => (
-            <Button onClick={() => actions.reveal({ kind: "date", day: gantt.today })}>
+            <Button onClick={() => actions.reveal({ type: "date", day: view.today })}>
                 {labels.today}
             </Button>
         ),
@@ -101,8 +100,8 @@ export const Toolbar = () => {
             <IconButton
                 icon="fullscreen"
                 label={labels.fullscreen}
-                aria-pressed={gantt.fullscreen}
-                onClick={() => gantt.setFullscreen(!gantt.fullscreen)}
+                aria-pressed={fullscreen}
+                onClick={() => actions.setFullscreen(!fullscreen)}
             />
         ),
     }

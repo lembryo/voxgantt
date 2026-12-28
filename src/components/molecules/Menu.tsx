@@ -1,31 +1,36 @@
-import { useEffect, useRef, type KeyboardEvent } from "react"
-import { useIsomorphicLayoutEffect, useLatest } from "../../hooks/useControlled"
-import type { MenuState } from "../../state/types"
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react"
+import type { MenuState } from "../../engine/state"
 
-type Props = { menu: MenuState; label: string; onClose: (refocus: boolean) => void }
+type Props = {
+    menu: MenuState
+    label: string
+    /** refocus が true なら、フォーカスを図へ戻す。 */
+    onClose: (refocus: boolean) => void
+}
 
+/** 画面の端に空ける幅(px)。 */
 const GAP = 8
 
 export const Menu = ({ menu, label, onClose }: Props) => {
     const ref = useRef<HTMLDivElement>(null)
-    const close = useLatest(onClose)
 
-    useIsomorphicLayoutEffect(() => {
+    useLayoutEffect(() => {
         const el = ref.current
         if (!el) return
         // popover にすると、親の overflow に切られず最前面に出る。
-        if (typeof el.showPopover === "function" && !el.matches(":popover-open")) el.showPopover()
+        if (!el.matches(":popover-open")) el.showPopover()
         const { width, height } = el.getBoundingClientRect()
         el.style.left = `${Math.max(GAP, Math.min(menu.x, window.innerWidth - width - GAP))}px`
         el.style.top = `${Math.max(GAP, Math.min(menu.y, window.innerHeight - height - GAP))}px`
         el.focus({ preventScroll: true })
     }, [menu])
 
+    // メニューの外を触ったら閉じる。
     useEffect(() => {
         const onOutside = (e: Event) => {
-            if (!(e.target instanceof Node && ref.current?.contains(e.target))) close.current(false)
+            if (!(e.target instanceof Node && ref.current?.contains(e.target))) onClose(false)
         }
-        const onBlur = () => close.current(false)
+        const onBlur = () => onClose(false)
         document.addEventListener("pointerdown", onOutside, true)
         document.addEventListener("wheel", onOutside, { capture: true, passive: true })
         window.addEventListener("blur", onBlur)
@@ -34,14 +39,14 @@ export const Menu = ({ menu, label, onClose }: Props) => {
             document.removeEventListener("wheel", onOutside, true)
             window.removeEventListener("blur", onBlur)
         }
-    }, [close])
+    }, [onClose])
 
     const onKeyDown = (e: KeyboardEvent) => {
         e.stopPropagation()
         const items = [
             ...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
         ]
-        const index = items.indexOf(document.activeElement as HTMLButtonElement)
+        const index = items.findIndex((item) => item === document.activeElement)
         const focus = (i: number) => items[(i + items.length) % items.length]?.focus()
         if (e.key === "ArrowDown") focus(index + 1)
         else if (e.key === "ArrowUp") focus(index < 0 ? -1 : index - 1)

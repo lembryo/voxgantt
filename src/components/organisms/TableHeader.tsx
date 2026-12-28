@@ -1,8 +1,9 @@
-import { useGanttContext } from "../../state/context"
+import { useGantt } from "../../hooks/useGantt"
+import { columnFlex } from "../molecules/TaskRow"
 
 /** 左の表の見出し。 */
 export const TableHeader = () => {
-    const { columns, data, labels } = useGanttContext()
+    const { columns, data, labels } = useGantt().view
     return (
         <>
             <div className="vox-gantt-table-columns">
@@ -11,9 +12,7 @@ export const TableHeader = () => {
                         key={column.id}
                         className="vox-gantt-head-cell"
                         data-vox-column={column.id}
-                        style={{
-                            flex: i === 0 ? `1 1 ${column.width}px` : `0 0 ${column.width}px`,
-                        }}
+                        style={{ flex: columnFlex(column, i) }}
                     >
                         {column.header}
                     </div>

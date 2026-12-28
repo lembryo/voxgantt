@@ -72,7 +72,7 @@ export const App = () =&gt; {
                         <thead><tr><th>Array</th><th>Contents</th><th>Fields (? is optional)</th></tr></thead>
                         <tbody>
                             <tr><td><code>tasks</code></td><td>Rows</td><td><code>id</code> <code>name</code> <code>parentId?</code> <code>color?</code> <code>readOnly?</code> <code>className?</code> <code>data?</code></td></tr>
-                            <tr><td><code>bars</code></td><td>Periods. A row can hold any number</td><td><code>id</code> <code>taskId</code> <code>start</code> <code>end</code> <code>label?</code> <code>note?</code> <code>color?</code> <code>variant?</code> <code>progress?</code> <code>milestone?</code> <code>readOnly?</code> <code>className?</code> <code>data?</code></td></tr>
+                            <tr><td><code>bars</code></td><td>Periods. A row can hold any number</td><td><code>id</code> <code>taskId</code> <code>start</code> <code>end?</code> <code>label?</code> <code>note?</code> <code>color?</code> <code>variant?</code> <code>progress?</code> <code>milestone?</code> <code>readOnly?</code> <code>className?</code> <code>data?</code></td></tr>
                             <tr><td><code>links?</code></td><td>Arrows from bar to bar</td><td><code>id</code> <code>from</code> <code>to</code> <code>type?</code> <code>color?</code> <code>className?</code> <code>data?</code></td></tr>
                             <tr><td><code>events?</code></td><td>Dated events under the header. Passing an array, even an empty one, shows the event row</td><td><code>id</code> <code>date</code> <code>title</code> <code>color?</code> <code>className?</code> <code>data?</code></td></tr>
                         </tbody>
@@ -81,9 +81,10 @@ export const App = () =&gt; {
                 <ul>
                     <li>Nest rows with <code>parentId</code>, to any depth. Rows keep the order of the array.</li>
                     <li>A parent row without bars shows a line spanning its descendants. That period is never written to your data.</li>
+                    <li>Without <code>end</code>, a bar covers only its <code>start</code> date.</li>
                     <li><code>variant</code> is <code>"solid"</code> or <code>"dashed"</code>.</li>
                     <li><code>milestone: true</code> draws a diamond on the <code>start</code> date.</li>
-                    <li><code>type</code> is <code>"finish-to-start"</code> (default), <code>"start-to-start"</code>, <code>"finish-to-finish"</code> or <code>"start-to-finish"</code>.</li>
+                    <li>The <code>type</code> of a link names the ends it joins, F for finish and S for start: <code>"FS"</code> (default, start after the other finishes), <code>"SS"</code>, <code>"FF"</code> or <code>"SF"</code>.</li>
                     <li><code>data</code> is yours, for anything your app needs to carry.</li>
                 </ul>
                 <h3>Guides</h3>
@@ -113,22 +114,24 @@ export const App = () =&gt; {
                             <tr><td><code>type</code></td><td><code>task.add</code> <code>task.update</code> <code>task.move</code> <code>task.duplicate</code> <code>task.delete</code> <code>bar.add</code> <code>bar.update</code> <code>bar.delete</code> <code>link.add</code> <code>link.delete</code> <code>event.add</code> <code>event.update</code> <code>event.delete</code> <code>undo</code> <code>redo</code></td></tr>
                             <tr><td><code>id</code></td><td>The affected id. Absent for <code>undo</code> and <code>redo</code></td></tr>
                             <tr><td><code>previous</code></td><td>The data before the change</td></tr>
+                            <tr><td><code>diff</code></td><td>Only what changed between <code>previous</code> and <code>next</code></td></tr>
                         </tbody>
                     </table>
                 </div>
                 <h3>Saving only what changed</h3>
                 <pre><code>onChange={(next, change) =&gt; {
     setData(next)
-    const { tasks, bars, links, events } = diffGanttData(change.previous, next)
-    // Each has added / updated / removed arrays. tasks also has reordered.
-    save({ tasks, bars, links, events })
+    fetch("/api/plan", { method: "POST", body: JSON.stringify(change.diff) })
 }}</code></pre>
+                <p><code>diff</code> has <code>tasks</code>, <code>bars</code>, <code>links</code> and <code>events</code>, each with <code>added</code>, <code>updated</code> and <code>removed</code> arrays.</p>
+                <p>When the row order changed, <code>diff.tasks.order</code> lists every row id in order. It is <code>null</code> when there is no order to send.</p>
+                <p>To save in batches instead of on every edit, use <code>diffGanttData(savedData, currentData)</code>.</p>
                 <h3>Checking before it is applied</h3>
                 <p>
-                    Return <code>false</code> from <code>onBeforeChange</code> to cancel a change, or return data to use that instead. It is not called for undo and redo.
+                    Return <code>false</code> from <code>onBeforeChange</code> to cancel a change. Return a string to cancel it and show that string as the reason, or return data to use that instead. It is not called for undo and redo.
                 </p>
                 <pre><code>onBeforeChange={(next, change) =&gt; {
-    if (change.type === "bar.delete" &amp;&amp; isApproved(change.id)) return false
+    if (change.type === "bar.delete" &amp;&amp; isApproved(change.id)) return "Approved bars cannot be deleted."
 }}</code></pre>
                 <h3>Choosing ids</h3>
                 <p>New rows and bars get a UUID. Pass <code>createId</code> to make your own.</p>
@@ -136,7 +139,6 @@ export const App = () =&gt; {
                 <p>
                     Just pass different <code>data</code>. If the contents change by any route other than <code>onChange</code>, the undo history is dropped, so that undo cannot bring back a stale state.
                 </p>
-                <p>Functions such as <code>addTask</code>, <code>updateBar</code> and <code>moveTask</code> are exported too. They follow the same rules as the chart.</p>
 
                 <h2 id="time">Period and scale</h2>
                 <pre><code>&lt;VoxGantt
@@ -148,8 +150,9 @@ export const App = () =&gt; {
     isTaskDayOff={(date, task) =&gt; task.data?.offDays?.includes(date)}
 /&gt;</code></pre>
                 <ul>
-                    <li>Without <code>startDate</code> and <code>endDate</code>, the period comes from the data.</li>
+                    <li>Without <code>startDate</code> and <code>endDate</code>, the period comes from the data: from the first day of its first month to the end of the month after its last date.</li>
                     <li>The month scale splits a month into four columns, from the 1st, 8th, 15th and 22nd. Set <code>columnsPerMonth</code> to 1 or 2 for fewer.</li>
+                    <li>In the week scale, <code>columnsPerWeek={2}</code> splits a week into its first three and last four days.</li>
                     <li>Dragging snaps to days. Use <code>snap="column"</code> to snap to the columns of the scale.</li>
                     <li>No holiday calendar is included. Pass your own in <code>holidays</code>.</li>
                 </ul>
@@ -175,7 +178,7 @@ export const App = () =&gt; {
                 <p>When <code>parse</code> returns a string, the input is refused and the string is shown as the reason. To change only the display, use <code>render</code>.</p>
 
                 <h2 id="style">Styling</h2>
-                <p>Override the CSS variables. A single class is enough.</p>
+                <p>Set the CSS variables. They work on <code>:root</code>, on any parent element, or through <code>className</code>.</p>
                 <pre><code>.my-gantt {
     --vox-color-accent: #b5476b;
     --vox-color-bar: #b5476b;
@@ -187,16 +190,17 @@ export const App = () =&gt; {
                         <tbody>
                             <tr><td>Base colors</td><td><code>--vox-color-bg</code> <code>--vox-color-fg</code> <code>--vox-color-muted</code> <code>--vox-color-border</code> <code>--vox-color-grid</code> <code>--vox-color-header-bg</code> <code>--vox-color-hover</code> <code>--vox-color-selection-bg</code></td></tr>
                             <tr><td>Controls</td><td><code>--vox-color-accent</code> <code>--vox-color-accent-fg</code> <code>--vox-color-danger</code> <code>--vox-color-ok</code></td></tr>
-                            <tr><td>Chart</td><td><code>--vox-color-bar</code> <code>--vox-color-bar-fg</code> <code>--vox-color-summary</code> <code>--vox-color-guide</code> <code>--vox-color-link</code> <code>--vox-color-event</code> <code>--vox-color-today</code></td></tr>
+                            <tr><td>Chart</td><td><code>--vox-color-bar</code> <code>--vox-color-bar-fg</code> <code>--vox-color-summary</code> <code>--vox-color-guide</code> <code>--vox-color-link</code> <code>--vox-color-event</code> <code>--vox-color-event-fg</code> <code>--vox-color-today</code></td></tr>
                             <tr><td>Days off</td><td><code>--vox-color-holiday</code> <code>--vox-color-saturday</code> <code>--vox-color-holiday-bg</code> <code>--vox-color-saturday-bg</code> <code>--vox-color-task-day-off-bg</code></td></tr>
                             <tr><td>Text and size</td><td><code>--vox-font-family</code> <code>--vox-font-size</code> <code>--vox-radius</code> <code>--vox-indent</code> <code>--vox-tier-height</code> <code>--vox-events-height</code> <code>--vox-shadow</code> <code>--vox-focus-ring</code></td></tr>
                         </tbody>
                     </table>
                 </div>
                 <ul>
+                    <li>To color single bars from CSS, leave out <code>color</code>, give them a <code>className</code> and set <code>--vox-bar-color</code> (background) and <code>--vox-bar-text</code> (text).</li>
                     <li><code>theme</code> is <code>"light"</code>, <code>"dark"</code> or <code>"system"</code> (default).</li>
                     <li>Rows, bars, links and events each accept a <code>className</code>.</li>
-                    <li>Set heights with <code>rowHeight</code> and <code>barHeight</code>, and column width with <code>columnWidth</code>.</li>
+                    <li>Set heights with <code>rowHeight</code> and <code>barHeight</code>, and column width with <code>columnWidth</code>. A row with overlapping bars grows taller than <code>rowHeight</code>.</li>
                     <li>Change any text through <code>labels</code>. For Japanese, use <code>locale="ja"</code>.</li>
                 </ul>
 
@@ -217,8 +221,13 @@ export const App = () =&gt; {
                     </table>
                 </div>
                 <p>All are <code>true</code> by default except <code>barMoveRow</code>, which lets a bar be dragged to another row.</p>
+                <p>Use a function to decide per target. A field is <code>undefined</code> when there is no such target yet, for example while creating.</p>
+                <pre><code>&lt;VoxGantt
+    features={{ barMove: ({ bar }) =&gt; bar?.data?.owner === me }}
+    canMoveTask={(task, parent) =&gt; (task.parentId ?? null) === (parent?.id ?? null)} // same parent only
+/&gt;</code></pre>
                 <ul>
-                    <li><code>allowOverlap={false}</code> refuses overlapping bars in a row. By default they are stacked.</li>
+                    <li><code>allowOverlap={false}</code> refuses overlapping bars in a row. By default the row grows and they are stacked.</li>
                     <li>A link is refused when it would form a loop, or when the same link already exists.</li>
                     <li>The reason for a refusal appears in the status bar and is passed to <code>onNotice</code>.</li>
                 </ul>
@@ -291,6 +300,7 @@ export const App = () =&gt; {
     gantt.destroy() // cleans up
 &lt;/script&gt;</code></pre>
                 <p>With a bundler, <code>import { createGantt } from "@lembryo/voxgantt/standalone"</code>. The returned object also has the functions listed under “Controlling from outside”.</p>
+                <p>For a column’s <code>render</code> or replacement parts, use <code>createElement</code> from the same entry.</p>
 
                 <h2 id="keys">Mouse and keyboard</h2>
                 <div class="table">
@@ -340,10 +350,12 @@ export const App = () =&gt; {
                         <tbody>
                             <tr><td><code>startDate</code> <code>endDate</code></td><td>from data</td><td>The period to show</td></tr>
                             <tr><td><code>initialDate</code></td><td>today</td><td>The date in view at first</td></tr>
+                            <tr><td><code>today</code></td><td>user’s clock</td><td>The date treated as today</td></tr>
                             <tr><td><code>scale</code> <code>defaultScale</code></td><td><code>"day"</code></td><td><code>"day"</code> <code>"week"</code> <code>"month"</code>. Reported by <code>onScaleChange</code></td></tr>
                             <tr><td><code>weekStartsOn</code></td><td><code>1</code></td><td>First day of the week. 0 is Sunday</td></tr>
+                            <tr><td><code>columnsPerWeek</code></td><td><code>1</code></td><td>Columns per week: 1 or 2</td></tr>
                             <tr><td><code>columnsPerMonth</code></td><td><code>4</code></td><td>Columns per month: 1, 2 or 4</td></tr>
-                            <tr><td><code>columnWidth</code></td><td>30 / 56 / 40</td><td>Column width, as a number or per scale</td></tr>
+                            <tr><td><code>columnWidth</code></td><td>28 / 44 / 40</td><td>Column width, as a number or per scale</td></tr>
                             <tr><td><code>snap</code></td><td><code>"day"</code></td><td>Drag step. <code>"column"</code> follows the scale</td></tr>
                             <tr><td><code>holidays</code></td><td>—</td><td>Holidays</td></tr>
                             <tr><td><code>weekend</code></td><td><code>[0, 6]</code></td><td>Weekdays to color</td></tr>
@@ -359,7 +371,7 @@ export const App = () =&gt; {
                         <tbody>
                             <tr><td><code>columns</code></td><td>name, start, end</td><td>Columns of the table</td></tr>
                             <tr><td><code>tableWidth</code></td><td>sum of columns</td><td>Initial width of the table</td></tr>
-                            <tr><td><code>rowHeight</code> <code>barHeight</code></td><td>36 / 20</td><td>Heights of rows and bars</td></tr>
+                            <tr><td><code>rowHeight</code> <code>barHeight</code></td><td>36 / 20</td><td>Minimum height of rows, height of bars</td></tr>
                             <tr><td><code>showSummary</code></td><td><code>true</code></td><td>The line spanning a parent’s descendants</td></tr>
                             <tr><td><code>showBars</code> <code>defaultShowBars</code></td><td><code>true</code></td><td>Whether bars and links are shown. Reported by <code>onShowBarsChange</code></td></tr>
                             <tr><td><code>barLabel</code></td><td>label or period</td><td>Text in a bar <code>(bar, task)</code></td></tr>
@@ -383,8 +395,8 @@ export const App = () =&gt; {
                             <tr><td><code>features</code></td><td>see above</td><td>Allows or stops each operation</td></tr>
                             <tr><td><code>mode</code> <code>defaultMode</code></td><td><code>"select"</code></td><td><code>"link"</code> draws links from anywhere on a bar, <code>"copy"</code> copies repeatedly. Reported by <code>onModeChange</code></td></tr>
                             <tr><td><code>allowOverlap</code></td><td><code>true</code></td><td>Whether bars in a row may overlap</td></tr>
-                            <tr><td><code>linkTypes</code></td><td>all but start-to-finish</td><td>Link types that can be drawn</td></tr>
-                            <tr><td><code>taskMoveScope</code></td><td><code>"any"</code></td><td><code>"siblings"</code> keeps rows under the same parent</td></tr>
+                            <tr><td><code>linkTypes</code></td><td>all but <code>"SF"</code></td><td>Link types that can be drawn</td></tr>
+                            <tr><td><code>canMoveTask</code></td><td>anywhere</td><td>Whether a row may go under a parent <code>(task, parent)</code>. <code>parent</code> is <code>null</code> at the top level</td></tr>
                             <tr><td><code>confirmDelete</code></td><td><code>"task"</code></td><td>What to confirm before deleting. Also <code>"always"</code> <code>"never"</code></td></tr>
                             <tr><td><code>confirm</code></td><td>built in</td><td>How to ask <code>(message)</code></td></tr>
                             <tr><td><code>menuItems</code></td><td>—</td><td>Menu items <code>(target, defaults)</code></td></tr>

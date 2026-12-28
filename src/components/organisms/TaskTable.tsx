@@ -1,55 +1,50 @@
-import { useState, type MouseEvent, type PointerEvent, type RefObject } from "react"
-import { findDrop, type DropTarget } from "../../core/drop"
+import { useState, type MouseEvent, type PointerEvent } from "react"
+import { taskOf } from "../../engine/view"
 import { trackPointer } from "../../hooks/trackPointer"
-import type { Viewport } from "../../hooks/useViewport"
-import { columnContext } from "../../state/columns"
-import { useGanttContext } from "../../state/context"
+import { useGantt } from "../../hooks/useGantt"
+import { readTarget } from "../../hooks/useTimelineDrag"
+import { visibleRows } from "../../hooks/useViewport"
+import { findDrop, type DropTarget } from "../../model/drop"
 import type { GanttTask } from "../../types"
 import { TaskRow } from "../molecules/TaskRow"
 
-type Props = {
-    viewport: Viewport
-    scrollerRef: RefObject<HTMLDivElement | null>
-    headerRef: RefObject<HTMLDivElement | null>
-    onRefocus: () => void
-}
+const CONTROLS = "button, input, select, textarea, a"
+
+/** 行の中のボタンや入力欄、ホストが描いたリンクなどの上か。 */
+const onControl = (e: MouseEvent): boolean =>
+    e.target instanceof Element && e.target.closest(CONTROLS) !== null
 
 /** 左の表の本体。 */
-export const TaskTable = ({ viewport, scrollerRef, headerRef, onRefocus }: Props) => {
-    const gantt = useGanttContext()
-    const { rows, tree, size, actions, props, labels, can, selection, editing } = gantt
-    const { rowHeight } = size
+export const TaskTable = () => {
+    const { view, getView, actions, props, viewport, scrollerRef, headRef } = useGantt()
+    const { layout, labels, columns } = view
     const [drag, setDrag] = useState<{ id: string; drop: DropTarget | null } | null>(null)
 
-    const from = Math.max(0, Math.floor(viewport.top / rowHeight))
-    const to = Math.min(rows.length, Math.ceil(viewport.bottom / rowHeight))
-
-    const find = (e: MouseEvent, selector: string): HTMLElement | null =>
-        e.target instanceof Element ? e.target.closest<HTMLElement>(selector) : null
-    const taskAt = (e: MouseEvent): GanttTask | undefined => {
-        const id = find(e, "[data-vox-task]")?.dataset.voxTask
-        return id === undefined ? undefined : tree.byId.get(id)?.task
-    }
-    /** 行の中のボタンや入力欄、ホストが描いたリンクなど。 */
-    const onControl = (e: MouseEvent) => find(e, "button, input, select, textarea, a") !== null
+    const taskAt = (e: MouseEvent): GanttTask | undefined =>
+        taskOf(view, readTarget(e.target, "task"))
 
     const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
         const task = taskAt(e)
-        if (e.button !== 0 || !task || !find(e, "[data-vox-grip]")) return
+        if (e.button !== 0 || !task || !readTarget(e.target, "grip")) return
         const surface = e.currentTarget
         let drop: DropTarget | null = null
         trackPointer(e, {
             scroller: scrollerRef.current,
-            inset: { left: 0, top: headerRef.current?.offsetHeight ?? 0 },
+            inset: { left: 0, top: headRef.current?.offsetHeight ?? 0 },
             axis: "y",
-            onMove: (_x, y) => {
-                const offset = (y - surface.getBoundingClientRect().top) / rowHeight
-                drop = findDrop(tree, rows, task.id, offset, props.taskMoveScope ?? "any")
+            onMove: (_x, clientY) => {
+                const now = getView()
+                const y = clientY - surface.getBoundingClientRect().top
+                drop = findDrop(now.tree, now.layout, task.id, y, (parentId) =>
+                    actions.canEnter(task.id, parentId),
+                )
                 setDrag({ id: task.id, drop })
             },
             onEnd: ({ moved, cancelled }) => {
                 setDrag(null)
-                if (moved && !cancelled && drop) actions.dropTask(task.id, drop)
+                if (moved && !cancelled && drop) {
+                    actions.moveTask(task.id, drop.targetId, drop.position)
+                }
             },
         })
     }
@@ -63,25 +58,17 @@ export const TaskTable = ({ viewport, scrollerRef, headerRef, onRefocus }: Props
 
     const onDoubleClick = (e: MouseEvent) => {
         const task = taskAt(e)
-        if (!task || onControl(e)) return
-        const columnId = find(e, "[data-vox-column]")?.dataset.voxColumn
-        const column = gantt.columns.find(({ id }) => id === columnId)
-        if (column?.parse && can("taskEdit", task)) {
-            gantt.setEditing({ taskId: task.id, columnId: column.id })
-        }
+        const columnId = readTarget(e.target, "column")
+        if (task && columnId && !onControl(e)) actions.startEditing(task.id, columnId)
     }
 
     const onContextMenu = (e: MouseEvent) => {
         const task = taskAt(e)
-        if (!task || find(e, "input, textarea, a")) return
+        // 入力欄とリンクの上では、ブラウザのメニューを出す。
+        if (!task || (e.target instanceof Element && e.target.closest("input, textarea, a"))) return
         e.preventDefault()
         actions.select({ type: "task", id: task.id })
         actions.openMenu({ type: "task", task }, e.clientX, e.clientY)
-    }
-
-    const onEditEnd = (refocus: boolean) => {
-        gantt.setEditing(null)
-        if (refocus) onRefocus()
     }
 
     const drop = drag?.drop
@@ -90,40 +77,33 @@ export const TaskTable = ({ viewport, scrollerRef, headerRef, onRefocus }: Props
             className="vox-gantt-rows"
             role="treegrid"
             aria-label={labels.taskList}
-            aria-rowcount={rows.length}
-            aria-colcount={gantt.columns.length}
+            aria-rowcount={layout.rows.length}
+            aria-colcount={columns.length}
             data-dragging={drag !== null || undefined}
             onPointerDown={onPointerDown}
             onClick={onClick}
             onDoubleClick={onDoubleClick}
             onContextMenu={onContextMenu}
         >
-            {rows.slice(from, to).map((node, i) => {
-                const { task } = node
+            {visibleRows(layout, viewport).map((row) => {
+                const { id } = row.node.task
                 return (
                     <TaskRow
-                        key={task.id}
-                        node={node}
-                        index={from + i}
-                        ctx={columnContext(gantt, node)}
-                        columns={gantt.columns}
-                        rowHeight={rowHeight}
-                        labels={labels}
-                        selected={selection?.type === "task" && selection.id === task.id}
-                        collapsed={gantt.collapsed.has(task.id)}
-                        dragging={drag?.id === task.id}
-                        dropInside={drop?.position === "inside" && drop.targetId === task.id}
-                        movable={can("taskMove", task)}
-                        insertable={can("taskAdd")}
-                        hasMenu={!props.readOnly || props.menuItems !== undefined}
-                        editingColumn={editing?.taskId === task.id ? editing.columnId : null}
-                        actions={actions}
-                        onEditEnd={onEditEnd}
+                        key={id}
+                        row={row}
+                        dragging={drag?.id === id}
+                        dropInside={drop?.position === "inside" && drop.targetId === id}
                     />
                 )
             })}
             {drop && drop.position !== "inside" && (
-                <div className="vox-gantt-drop-line" style={{ top: drop.line * rowHeight }} />
+                <div
+                    className="vox-gantt-drop-line"
+                    style={{
+                        top: drop.y,
+                        left: `calc(16px + var(--vox-indent, 16px) * ${drop.depth})`,
+                    }}
+                />
             )}
         </div>
     )

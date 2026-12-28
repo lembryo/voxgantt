@@ -10,6 +10,8 @@ type Props = {
     footer: ReactNode
 }
 
+const FIELDS = ".vox-gantt-dialog-body :is(input, select, textarea)"
+
 /**
  * ブラウザ標準の dialog 要素を使う。
  * フォーカスの囲い込み、Esc、最前面への表示をブラウザに任せられる。
@@ -20,22 +22,19 @@ export const Dialog = ({ title, closeLabel, onClose, onSubmit, children, footer 
 
     useEffect(() => {
         const dialog = ref.current
-        if (!dialog || dialog.open) return
-        if (typeof dialog.showModal === "function") dialog.showModal()
-        else dialog.setAttribute("open", "")
+        if (!dialog) return
+        dialog.showModal()
         // 閉じるボタンではなく、最初の入力欄（無ければ決定ボタン）から始める。
         const first =
-            dialog.querySelector<HTMLElement>(
-                ".vox-gantt-dialog-body :is(input, select, textarea)",
-            ) ?? dialog.querySelector<HTMLElement>("[type=submit]")
+            dialog.querySelector<HTMLElement>(FIELDS) ??
+            dialog.querySelector<HTMLElement>("[type=submit]")
         first?.focus()
-        return () => {
-            if (typeof dialog.close === "function") dialog.close()
-        }
+        return () => dialog.close()
     }, [])
 
     const submit = (e: FormEvent) => {
         e.preventDefault()
+        // ホストのフォームの中に置かれていても、そちらを送信させない。
         e.stopPropagation()
         onSubmit()
     }

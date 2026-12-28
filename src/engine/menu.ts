@@ -1,7 +1,7 @@
-import { parseDay } from "../core/dates"
+import { parseDay } from "../model/dates"
 import type { GanttMenuItem, GanttMenuTarget } from "../types"
 import type { GanttActions } from "./actions"
-import type { GanttState } from "./types"
+import { taskOf, type GanttView } from "./view"
 
 type Entry = GanttMenuItem | false | null | undefined | ""
 
@@ -20,10 +20,10 @@ const line = (id: string): GanttMenuItem => ({ id, separator: true })
 /** 右クリックと「⋮」で出す、既定の項目。 */
 export const defaultMenuItems = (
     target: GanttMenuTarget,
-    s: GanttState,
+    view: GanttView,
     actions: GanttActions,
 ): GanttMenuItem[] => {
-    const { labels, can } = s
+    const { labels, can } = view
     if (target.type === "task") {
         const { task } = target
         const { id } = task
@@ -32,32 +32,31 @@ export const defaultMenuItems = (
             label: string,
             shortcut: string,
         ): Entry =>
-            can("taskMove", task) && {
+            can("taskMove", { task }) && {
                 id: step,
                 label,
                 shortcut,
-                disabled: !actions.moveStep(id, step),
-                onSelect: () => actions.moveTaskBy(id, step),
+                disabled: !actions.stepOf(id, step),
+                onSelect: () => actions.stepTask(id, step),
             }
-        const nested = s.props.taskMoveScope !== "siblings"
         return tidy([
-            can("taskEdit", task) && {
+            can("taskEdit", { task }) && {
                 id: "rename",
                 label: labels.rename,
                 shortcut: "F2",
-                onSelect: () => actions.editTask(id),
+                onSelect: () => actions.startEditing(id),
             },
-            can("taskAdd") && {
+            can("taskAdd", { task }) && {
                 id: "addChild",
                 label: labels.addChild,
-                onSelect: () => actions.addChildTask(id),
+                onSelect: () => actions.addTask({ targetId: id, position: "inside" }),
             },
-            can("taskAdd") && {
+            can("taskAdd", { task: taskOf(view, task.parentId ?? undefined) }) && {
                 id: "insertBelow",
                 label: labels.insertBelow,
-                onSelect: () => actions.insertBelow(id),
+                onSelect: () => actions.addTask({ targetId: id, position: "after" }),
             },
-            can("taskDuplicate") && {
+            can("taskDuplicate", { task }) && {
                 id: "duplicate",
                 label: labels.duplicate,
                 onSelect: () => actions.duplicateTask(id),
@@ -65,10 +64,10 @@ export const defaultMenuItems = (
             line("line-move"),
             move("up", labels.moveUp, "Alt+↑"),
             move("down", labels.moveDown, "Alt+↓"),
-            nested && move("indent", labels.indent, "Alt+→"),
-            nested && move("outdent", labels.outdent, "Alt+←"),
+            move("indent", labels.indent, "Alt+→"),
+            move("outdent", labels.outdent, "Alt+←"),
             line("line-delete"),
-            can("taskDelete", task) && {
+            can("taskDelete", { task }) && {
                 id: "delete",
                 label: labels.delete,
                 shortcut: "Delete",
@@ -81,21 +80,21 @@ export const defaultMenuItems = (
     if (target.type === "bar") {
         const { bar, task } = target
         return tidy([
-            s.components.BarEditor &&
-                can("barEdit", task, bar) && {
+            view.options.components?.BarEditor !== null &&
+                can("barEdit", { task, bar }) && {
                     id: "edit",
                     label: labels.edit,
                     shortcut: "Enter",
                     onSelect: () => actions.openBar(bar.id),
                 },
-            can("barCopy") && {
+            can("barCopy", { task, bar }) && {
                 id: "copy",
                 label: labels.copy,
                 shortcut: "Ctrl+C",
                 onSelect: () => actions.copyBar(bar.id),
             },
             line("line-delete"),
-            can("barDelete", task, bar) && {
+            can("barDelete", { task, bar }) && {
                 id: "delete",
                 label: labels.delete,
                 shortcut: "Delete",
@@ -116,17 +115,17 @@ export const defaultMenuItems = (
         ])
     }
     const day = parseDay(target.date) as number
-    const { copied } = s
-    const column = s.timeline.columnAt(s.timeline.dayToX(day))
+    const { copied } = view.state
+    const column = view.timeline.columnAt(view.timeline.xOf(day))
     return tidy([
-        can("barCreate", target.task) && {
+        can("barCreate", { task: target.task }) && {
             id: "addBar",
             label: labels.addBar,
             onSelect: () =>
                 actions.createBar(target.task.id, { start: column.start, end: column.end }),
         },
         copied &&
-            can("barCopy", target.task) && {
+            actions.canPaste(target.task.id) && {
                 id: "paste",
                 label: labels.paste,
                 onSelect: () => actions.pasteBar(copied, target.task.id, day),

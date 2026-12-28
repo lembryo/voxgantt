@@ -1,33 +1,26 @@
-import { rangeRect, readRange } from "../../core/bars"
-import { formatDay } from "../../core/dates"
-import type { TimelineColumn } from "../../core/timeline"
-import { useGanttContext } from "../../state/context"
-import type { GanttGuide, GanttTask } from "../../types"
+import { useGantt } from "../../hooks/useGantt"
+import { readRange } from "../../model/bars"
+import { formatDay } from "../../model/dates"
+import { rangeRect, type Row } from "../../model/layout"
+import type { Column } from "../../model/timeline"
 
-type Props = {
-    task: GanttTask
-    row: number
-    guides: GanttGuide[] | undefined
-    /** 日表示で見えている列。ほかの目盛りでは空。 */
-    days: TimelineColumn[]
-}
-
-/** 日程の 1 行の背景（行の休み・子孫の期間・目安の枠）。 */
-export const LaneView = ({ task, row, guides, days }: Props) => {
-    const { timeline, size, ranges, props, showBars, selection } = useGanttContext()
-    const { rowHeight } = size
-    const { isTaskDayOff } = props
+/** 日程の 1 行の背景（行の休み・子孫の期間・目安の枠）。days は日表示で見えている列。 */
+export const LaneView = ({ row, days }: { row: Row; days: Column[] }) => {
+    const { view, props } = useGantt()
+    const { timeline, layout, ranges, selection, showBars } = view
+    const { task } = row.node
+    const { isTaskDayOff, showSummary = true } = props
     const range = ranges.get(task.id)
     const summary =
-        props.showSummary !== false && showBars && range && !range.own
-            ? rangeRect(timeline, range, 0, size)
+        showSummary && showBars && range && !range.own
+            ? rangeRect(timeline, layout, row, range)
             : null
 
     return (
         <div
             className="vox-gantt-lane"
             data-selected={(selection?.type === "task" && selection.id === task.id) || undefined}
-            style={{ top: row * rowHeight, height: rowHeight }}
+            style={{ top: row.top, height: row.height }}
         >
             {isTaskDayOff &&
                 days
@@ -48,9 +41,9 @@ export const LaneView = ({ task, row, guides, days }: Props) => {
                     style={{ left: summary.x, width: summary.width, color: task.color }}
                 />
             )}
-            {guides?.map((guide, i) => {
+            {view.guides.get(task.id)?.map((guide, i) => {
                 const period = readRange(guide)
-                const rect = period && rangeRect(timeline, period, 0, size)
+                const rect = period && rangeRect(timeline, layout, row, period)
                 return (
                     rect && (
                         <div

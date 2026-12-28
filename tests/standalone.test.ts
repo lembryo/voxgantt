@@ -1,34 +1,31 @@
-import { act } from "@testing-library/react"
+import { act } from "react"
 import { expect, it, vi } from "vitest"
 import { createGantt } from "../src/standalone"
+import { COLUMN, DATA, drag, ROW } from "./helpers"
 
-it("React を使わずに置き、変え、片付ける", async () => {
+it("React を書かずに、置く・変える・取り除く", () => {
     const container = document.createElement("div")
     document.body.append(container)
     const onChange = vi.fn()
-    const gantt = createGantt(container, {
-        data: { tasks: [{ id: "a", name: "Alpha" }], bars: [] },
-        onChange,
-        confirmDelete: "never",
+    const options = { data: DATA, startDate: "2026-05-01", onChange }
+    let gantt!: ReturnType<typeof createGantt>
+    act(() => {
+        gantt = createGantt(container, options)
     })
-    expect(container).toHaveTextContent("Alpha")
+    const bar = () => container.querySelector<HTMLElement>('[data-vox-bar="b1"]')
+    const target = bar()
+    if (!target) throw new Error("bar is missing")
 
-    await act(async () =>
-        gantt.setOptions({ data: { tasks: [{ id: "b", name: "Beta" }], bars: [] } }),
-    )
-    expect(container).toHaveTextContent("Beta")
-    await act(async () => gantt.select({ type: "task", id: "b" }))
-    expect(container.querySelector('[aria-selected="true"]')).toHaveTextContent("Beta")
+    drag(target, [10, ROW * 1.5], [10 + COLUMN, ROW * 1.5])
+    expect(gantt.getData().bars[0]?.start).toBe("2026-05-02")
+    expect(bar()?.style.left).toBe(`${COLUMN}px`)
+    expect(onChange).toHaveBeenCalledOnce()
 
-    const scroller = container.querySelector(".vox-gantt-scroller") as Element
-    await act(async () => {
-        scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }))
-    })
-    expect(gantt.getData().tasks).toEqual([])
-    expect(onChange).toHaveBeenCalledTimes(1)
-    await act(async () => gantt.undo())
-    expect(container).toHaveTextContent("Beta")
-
-    await act(async () => gantt.destroy())
-    expect(container).toBeEmptyDOMElement()
+    act(() => gantt.undo())
+    expect(gantt.getData()).toBe(DATA)
+    act(() => gantt.setOptions({ locale: "ja", data: { tasks: [], bars: [] } }))
+    expect(container.textContent).toContain("作業項目がありません")
+    act(() => gantt.destroy())
+    expect(container.innerHTML).toBe("")
+    container.remove()
 })

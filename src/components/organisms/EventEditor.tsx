@@ -1,14 +1,15 @@
-import { DEFAULT_COLORS } from "../../core/color"
+import { DEFAULT_COLORS } from "../../model/color"
 import { useDraft } from "../../hooks/useDraft"
-import { useGanttContext } from "../../state/context"
+import { useGantt } from "../../hooks/useGantt"
 import type { EventEditorProps } from "../../types"
 import { Field } from "../atoms/Field"
 import { ColorPicker } from "../molecules/ColorPicker"
 import { EditorDialog } from "../molecules/EditorDialog"
 
-/** 既定の、行事の編集画面。 */
+/** 既定の、イベントの編集画面。 */
 export const EventEditor = ({ event, isNew, onSave, onDelete, onClose }: EventEditorProps) => {
-    const { labels, props } = useGanttContext()
+    const { view, props } = useGantt()
+    const { labels } = view
     const { draft, change, error, setError } = useDraft(event)
 
     const save = () => {

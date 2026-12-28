@@ -1,4 +1,5 @@
 import {
+    useCallback,
     useImperativeHandle,
     useRef,
     useState,
@@ -6,18 +7,16 @@ import {
     type KeyboardEvent,
     type MouseEvent,
     type PointerEvent,
-    type Ref,
 } from "react"
-import { parseDay } from "../../core/dates"
-import { ancestorIds } from "../../core/tree"
+import type { GanttEngine } from "../../engine/engine"
+import { handleKey } from "../../engine/keyboard"
+import { taskOf, type GanttView } from "../../engine/view"
 import { trackPointer } from "../../hooks/trackPointer"
+import { GanttContext } from "../../hooks/useGantt"
 import { useScrollPosition } from "../../hooks/useScrollPosition"
 import { useViewport } from "../../hooks/useViewport"
-import { GanttContext } from "../../state/context"
-import { handleKey } from "../../state/keyboard"
-import type { GanttState } from "../../state/types"
-import type { Gantt } from "../../state/useGantt"
-import type { VoxGanttHandle } from "../../types"
+import { parseDay } from "../../model/dates"
+import type { VoxGanttHandle, VoxGanttProps } from "../../types"
 import { Overlays } from "../organisms/Overlays"
 import { StatusBar } from "../organisms/StatusBar"
 import { TableHeader } from "../organisms/TableHeader"
@@ -26,74 +25,33 @@ import { TimelineBody } from "../organisms/TimelineBody"
 import { TimelineHeader } from "../organisms/TimelineHeader"
 import { Toolbar } from "../organisms/Toolbar"
 
-type Props = {
-    gantt: Gantt
-    getState: () => GanttState
-    handleRef?: Ref<VoxGanttHandle>
-}
+type Props = { engine: GanttEngine; view: GanttView; props: VoxGanttProps }
 
 const MIN_TABLE_WIDTH = 100
 /** 狭い画面でも日程が見えるよう、表の幅をここまでに抑える。 */
 const MAX_TABLE_RATIO = 0.6
 
-/** 部品の配置と、スクロール・フォーカスの管理。 */
-export const GanttLayout = ({ gantt, getState, handleRef }: Props) => {
-    const { props, timeline, actions, labels, columns, rows, size } = gantt
+/** 部品の配置と、スクロール・フォーカス・キーの受け取り。 */
+export const GanttLayout = ({ engine, view, props }: Props) => {
+    const { actions, view: getView } = engine
+    const { timeline, layout, labels, columns } = view
+    const { fullscreen } = view.state
     const scrollerRef = useRef<HTMLDivElement>(null)
-    const headerRef = useRef<HTMLDivElement>(null)
+    const headRef = useRef<HTMLDivElement>(null)
     const viewport = useViewport(scrollerRef)
 
+    // --- 表の幅 ---
     const [resized, setResized] = useState<number | null>(null)
     const natural = props.tableWidth ?? columns.reduce((sum, column) => sum + column.width, 0)
-    const clampWidth = (width: number) =>
+    const fit = (width: number) =>
         Math.round(Math.max(MIN_TABLE_WIDTH, Math.min(width, viewport.width * MAX_TABLE_RATIO)))
-    const tableWidth = clampWidth(resized ?? natural)
+    const tableWidth = fit(resized ?? natural)
 
-    const onScroll = useScrollPosition(gantt, scrollerRef, headerRef, tableWidth)
-    const refocus = () => scrollerRef.current?.focus({ preventScroll: true })
-    /** マウスで触れたときは、フォーカスの枠を出さない（対応するブラウザだけ）。 */
-    const refocusQuietly = () => {
-        const options: FocusOptions & { focusVisible?: boolean } = {
-            preventScroll: true,
-            focusVisible: false,
-        }
-        scrollerRef.current?.focus(options)
-    }
-
-    useImperativeHandle(handleRef, (): VoxGanttHandle => {
-        const openAncestors = (id: string) => actions.expand(ancestorIds(getState().tree, id))
-        return {
-            getData: () => getState().data,
-            undo: actions.undo,
-            redo: actions.redo,
-            scrollToDate: (date) => {
-                const day = parseDay(date)
-                if (day !== null) actions.reveal({ kind: "date", day })
-            },
-            scrollToToday: () => actions.reveal({ kind: "date", day: getState().today }),
-            scrollToTask: (id) => {
-                openAncestors(id)
-                actions.reveal({ kind: "task", id })
-            },
-            scrollToBar: (id) => {
-                const placed = getState().bars.byId.get(id)
-                if (!placed) return
-                openAncestors(placed.bar.taskId)
-                actions.reveal({ kind: "bar", id })
-            },
-            select: actions.select,
-            openBarEditor: actions.openBar,
-            expandAll: actions.expandAll,
-            collapseAll: actions.collapseAll,
-        }
-    }, [actions, getState])
-
-    // --- 表の幅 ---
     const onSplitterDown = (e: PointerEvent) => {
         if (e.button !== 0) return
-        const { clientX } = e
+        const from = e.clientX
         trackPointer(e, {
-            onMove: (x) => setResized(clampWidth(tableWidth + x - clientX)),
+            onMove: (x) => setResized(fit(tableWidth + x - from)),
             onEnd: ({ cancelled }) => {
                 if (cancelled) setResized(resized)
             },
@@ -103,12 +61,32 @@ export const GanttLayout = ({ gantt, getState, handleRef }: Props) => {
         const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0
         if (step === 0) return
         e.preventDefault()
-        setResized(clampWidth(tableWidth + step))
+        setResized(fit(tableWidth + step))
     }
 
-    // --- キー操作 ---
+    // --- スクロールとフォーカス ---
+    const onScroll = useScrollPosition(view, scrollerRef, headRef, tableWidth)
+    const refocus = useCallback(() => scrollerRef.current?.focus({ preventScroll: true }), [])
+
+    /** 行の中の小さなボタンにフォーカスを取られず、キー操作を続けられるようにする。 */
+    const onMouseDown = (e: MouseEvent) => {
+        // 枠そのもの（スクロールバー）と、入力するものは、ブラウザに任せる。
+        if (!(e.target instanceof Element) || e.target === scrollerRef.current) return
+        if (e.target.closest("input, select, textarea, a")) return
+        const button = e.target.closest("button")
+        if (button && button.tabIndex >= 0) return
+        e.preventDefault()
+        // マウスで触れたときは、フォーカスの枠を出さない（対応するブラウザだけ）。
+        const quiet: FocusOptions & { focusVisible?: boolean } = {
+            preventScroll: true,
+            focusVisible: false,
+        }
+        scrollerRef.current?.focus(quiet)
+    }
+
+    // --- キー ---
     const openSelectionMenu = () => {
-        const { selection, tree, bars, data } = gantt
+        const { selection, bars, data } = view
         if (!selection) return
         const { type, id } = selection
         const box = scrollerRef.current
@@ -117,11 +95,11 @@ export const GanttLayout = ({ gantt, getState, handleRef }: Props) => {
         const x = (box?.left ?? 0) + 24
         const y = box?.bottom ?? 0
         const bar = type === "bar" ? bars.byId.get(id)?.bar : undefined
-        const task = tree.byId.get(bar ? bar.taskId : id)?.task
-        const link = type === "link" ? data.links?.find((l) => l.id === id) : undefined
-        if (type === "bar" && bar && task) actions.openMenu({ type, bar, task }, x, y)
-        else if (type === "link" && link) actions.openMenu({ type, link }, x, y)
-        else if (type === "task" && task) actions.openMenu({ type, task }, x, y)
+        const link = type === "link" ? data.links?.find((item) => item.id === id) : undefined
+        const task = taskOf(view, bar ? bar.taskId : id)
+        if (link) actions.openMenu({ type: "link", link }, x, y)
+        else if (bar && task) actions.openMenu({ type: "bar", bar, task }, x, y)
+        else if (task) actions.openMenu({ type: "task", task }, x, y)
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -131,44 +109,62 @@ export const GanttLayout = ({ gantt, getState, handleRef }: Props) => {
             if (e.defaultPrevented) return
             const menuKey = e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)
             if (menuKey) openSelectionMenu()
-            if (menuKey || handleKey(e, gantt, actions)) {
+            if (menuKey || handleKey(e, view, actions)) {
                 e.preventDefault()
                 return
             }
         }
-        if (e.key === "Escape" && gantt.fullscreen) gantt.setFullscreen(false)
+        if (e.key === "Escape" && fullscreen) actions.setFullscreen(false)
     }
 
-    /** 行の中の小さなボタンにフォーカスを取られず、キー操作を続けられるようにする。 */
-    const onMouseDown = (e: MouseEvent) => {
-        if (!(e.target instanceof Element) || e.target.closest("input, select, textarea, a")) return
-        // 枠そのもの（スクロールバー）は、ブラウザに任せる。
-        if (e.target === scrollerRef.current) return
-        const button = e.target.closest("button")
-        if (button && button.tabIndex >= 0) return
-        e.preventDefault()
-        refocusQuietly()
-    }
+    // --- 外からの操作 ---
+    useImperativeHandle(
+        props.ref,
+        (): VoxGanttHandle => ({
+            getData: () => getView().data,
+            undo: actions.undo,
+            redo: actions.redo,
+            scrollToDate: (date) => {
+                const day = parseDay(date)
+                if (day !== null) actions.reveal({ type: "date", day })
+            },
+            scrollToToday: () => actions.reveal({ type: "date", day: getView().today }),
+            scrollToTask: (id) => actions.reveal({ type: "task", id }),
+            scrollToBar: (id) => actions.reveal({ type: "bar", id }),
+            select: actions.select,
+            openBarEditor: actions.openBar,
+            expandAll: actions.expandAll,
+            collapseAll: actions.collapseAll,
+        }),
+        [actions, getView],
+    )
 
-    const className = ["vox-gantt", gantt.fullscreen && "vox-gantt--fullscreen", props.className]
+    const className = ["vox-gantt", fullscreen && "vox-gantt--fullscreen", props.className]
     return (
-        <GanttContext value={gantt}>
+        <GanttContext
+            value={{
+                view,
+                getView,
+                actions,
+                props,
+                scrollerRef,
+                headRef,
+                viewport,
+                tableWidth,
+                refocus,
+            }}
+        >
             <div
                 className={className.filter(Boolean).join(" ")}
                 style={props.style}
                 data-vox-theme={props.theme ?? "system"}
-                lang={props.locale}
+                lang={props.locale ?? "en"}
                 onKeyDown={onKeyDown}
             >
                 <Toolbar />
                 <div
                     className="vox-gantt-main"
-                    style={
-                        {
-                            "--vox-table-width": `${tableWidth}px`,
-                            "--vox-row-height": `${size.rowHeight}px`,
-                        } as CSSProperties
-                    }
+                    style={{ "--_table-width": `${tableWidth}px` } as CSSProperties}
                 >
                     <div
                         ref={scrollerRef}
@@ -183,30 +179,17 @@ export const GanttLayout = ({ gantt, getState, handleRef }: Props) => {
                             className="vox-gantt-canvas"
                             style={{ width: tableWidth + timeline.width }}
                         >
-                            <div ref={headerRef} className="vox-gantt-head">
+                            <div ref={headRef} className="vox-gantt-head">
                                 <div className="vox-gantt-table-head">
                                     <TableHeader />
                                 </div>
                                 <div className="vox-gantt-timeline-head">
-                                    <TimelineHeader viewport={viewport} tableWidth={tableWidth} />
+                                    <TimelineHeader />
                                 </div>
                             </div>
-                            <div
-                                className="vox-gantt-body"
-                                style={{ height: rows.length * size.rowHeight }}
-                            >
-                                <TaskTable
-                                    viewport={viewport}
-                                    scrollerRef={scrollerRef}
-                                    headerRef={headerRef}
-                                    onRefocus={refocus}
-                                />
-                                <TimelineBody
-                                    viewport={viewport}
-                                    tableWidth={tableWidth}
-                                    scrollerRef={scrollerRef}
-                                    headerRef={headerRef}
-                                />
+                            <div className="vox-gantt-body" style={{ height: layout.height }}>
+                                <TaskTable />
+                                <TimelineBody />
                             </div>
                         </div>
                     </div>
@@ -222,10 +205,10 @@ export const GanttLayout = ({ gantt, getState, handleRef }: Props) => {
                         onKeyDown={onSplitterKey}
                         onDoubleClick={() => setResized(null)}
                     />
-                    {rows.length === 0 && <p className="vox-gantt-empty">{labels.empty}</p>}
+                    {layout.rows.length === 0 && <p className="vox-gantt-empty">{labels.empty}</p>}
                 </div>
                 <StatusBar />
-                <Overlays onRefocus={refocus} />
+                <Overlays />
             </div>
         </GanttContext>
     )

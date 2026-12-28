@@ -1,5 +1,6 @@
-import { useState, type RefObject } from "react"
-import { useIsomorphicLayoutEffect } from "./useControlled"
+import { useLayoutEffect, useState, type RefObject } from "react"
+import type { Row, RowLayout } from "../model/layout"
+import type { Column, Timeline } from "../model/timeline"
 
 /** 描く必要のある範囲（スクロールする中身の座標）。 */
 export type Viewport = {
@@ -42,7 +43,7 @@ const same = (a: Viewport, b: Viewport) =>
 
 export const useViewport = (ref: RefObject<HTMLElement | null>): Viewport => {
     const [viewport, setViewport] = useState(() => measure(null))
-    useIsomorphicLayoutEffect(() => {
+    useLayoutEffect(() => {
         const el = ref.current
         if (!el) return
         const update = () => {
@@ -60,3 +61,17 @@ export const useViewport = (ref: RefObject<HTMLElement | null>): Viewport => {
     }, [ref])
     return viewport
 }
+
+/** 描く必要のある行。 */
+export const visibleRows = (layout: RowLayout, viewport: Viewport): Row[] => {
+    const from = layout.at(Math.max(0, viewport.top))?.index ?? 0
+    const to = layout.at(viewport.bottom)?.index ?? layout.rows.length - 1
+    return layout.rows.slice(from, to + 1)
+}
+
+/** 描く必要のある列。 */
+export const visibleColumns = (timeline: Timeline, viewport: Viewport): Column[] =>
+    timeline.columns.slice(
+        Math.max(0, Math.floor(viewport.left / timeline.columnWidth)),
+        Math.max(0, Math.ceil(viewport.right / timeline.columnWidth)),
+    )

@@ -13,7 +13,7 @@ export const LABELS_EN: GanttLabels = {
     newTask: "New task",
     copyOf: "{name} (copy)",
     days: "{count} days",
-    daysOne: "1 day",
+    oneDay: "1 day",
     empty: "No tasks yet",
 
     scaleGroup: "Scale",
@@ -100,7 +100,7 @@ export const LABELS_JA: GanttLabels = {
     newTask: "新しい項目",
     copyOf: "{name} のコピー",
     days: "{count}日",
-    daysOne: "1日",
+    oneDay: "1日",
     empty: "作業項目がありません",
 
     scaleGroup: "目盛り",

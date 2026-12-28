@@ -1,14 +1,9 @@
-import js from "@eslint/js"
-import prettier from "eslint-config-prettier"
 import reactHooks from "eslint-plugin-react-hooks"
-import globals from "globals"
 import tseslint from "typescript-eslint"
 
+// 書式は Prettier に任せ、ここでは誤りになりやすい書き方だけを調べる。
 export default [
     { ignores: ["dist/**", "coverage/**", "docs/**"] },
-    js.configs.recommended,
     ...tseslint.configs.recommended,
     reactHooks.configs.flat.recommended,
-    { languageOptions: { globals: { ...globals.browser } } },
-    prettier,
 ]

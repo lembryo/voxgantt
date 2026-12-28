@@ -1,110 +1,71 @@
 /*
  * voxgantt のスタイル。
- * 見た目は --vox-* 変数の上書きで変えるのがおすすめ。
- * 既定の値は :where() で詳細度 0 にしてあるので、class 1 つで上書きできる。
+ *
+ * 見た目は --vox-* の変数で変える。:root・親の要素・.vox-gantt のどこに書いても効く。
+ * --_* は、その変数と既定値をまとめた内部の変数。直接は使わない。
  */
-
-/* ---------- 変数 ---------- */
-
-:where(.vox-gantt) {
-    color-scheme: light;
-
-    --vox-color-bg: #ffffff;
-    --vox-color-fg: #1f2328;
-    --vox-color-muted: #59636e;
-    --vox-color-border: #d0d7de;
-    --vox-color-grid: #e8ebee;
-    --vox-color-header-bg: #f6f8fa;
-    --vox-color-hover: rgb(31 35 40 / 6%);
-    --vox-color-selection-bg: rgb(47 111 222 / 10%);
-    --vox-color-accent: #2f6fde;
-    --vox-color-accent-fg: #ffffff;
-    --vox-color-danger: #c9302c;
-    --vox-color-ok: #1a8f63;
-
-    --vox-color-bar: #2f6fde;
-    --vox-color-bar-fg: #ffffff;
-    --vox-color-summary: #59636e;
-    --vox-color-guide: #6e7781;
-    --vox-color-link: #59636e;
-    --vox-color-event: #7c5cd6;
-    --vox-color-today: #d64545;
-    --vox-color-holiday: #c9302c;
-    --vox-color-saturday: #2563c9;
-    --vox-color-holiday-bg: rgb(214 69 69 / 8%);
-    --vox-color-saturday-bg: rgb(47 111 222 / 8%);
-    --vox-color-task-day-off-bg: rgb(31 35 40 / 7%);
-
-    --vox-font-family:
-        system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", Meiryo,
-        sans-serif;
-    --vox-font-size: 13px;
-    --vox-radius: 4px;
-    --vox-indent: 16px;
-    --vox-tier-height: 26px;
-    --vox-events-height: 88px;
-    --vox-shadow: 0 8px 28px rgb(15 25 35 / 20%);
-    --vox-focus-ring: 0 0 0 2px var(--vox-color-accent);
-}
-
-/* 暗い配色。system のときは OS の設定に合わせる。 */
-@media (prefers-color-scheme: dark) {
-    :where(.vox-gantt[data-vox-theme="system"]) {
-        color-scheme: dark;
-        --vox-color-bg: #0d1117;
-        --vox-color-fg: #e6edf3;
-        --vox-color-muted: #9198a1;
-        --vox-color-border: #30363d;
-        --vox-color-grid: #21262d;
-        --vox-color-header-bg: #161b22;
-        --vox-color-hover: rgb(230 237 243 / 8%);
-        --vox-color-selection-bg: rgb(76 141 255 / 18%);
-        --vox-color-accent: #4c8dff;
-        --vox-color-accent-fg: #0d1117;
-        --vox-color-danger: #ff7b72;
-        --vox-color-ok: #3fb950;
-        --vox-color-summary: #9198a1;
-        --vox-color-guide: #8b949e;
-        --vox-color-link: #9198a1;
-        --vox-color-today: #ff7b72;
-        --vox-color-holiday: #ff7b72;
-        --vox-color-saturday: #79b0ff;
-        --vox-color-holiday-bg: rgb(255 123 114 / 10%);
-        --vox-color-saturday-bg: rgb(76 141 255 / 10%);
-        --vox-color-task-day-off-bg: rgb(230 237 243 / 8%);
-        --vox-shadow: 0 8px 28px rgb(0 0 0 / 60%);
-    }
-}
-
-:where(.vox-gantt[data-vox-theme="dark"]) {
-    color-scheme: dark;
-    --vox-color-bg: #0d1117;
-    --vox-color-fg: #e6edf3;
-    --vox-color-muted: #9198a1;
-    --vox-color-border: #30363d;
-    --vox-color-grid: #21262d;
-    --vox-color-header-bg: #161b22;
-    --vox-color-hover: rgb(230 237 243 / 8%);
-    --vox-color-selection-bg: rgb(76 141 255 / 18%);
-    --vox-color-accent: #4c8dff;
-    --vox-color-accent-fg: #0d1117;
-    --vox-color-danger: #ff7b72;
-    --vox-color-ok: #3fb950;
-    --vox-color-summary: #9198a1;
-    --vox-color-guide: #8b949e;
-    --vox-color-link: #9198a1;
-    --vox-color-today: #ff7b72;
-    --vox-color-holiday: #ff7b72;
-    --vox-color-saturday: #79b0ff;
-    --vox-color-holiday-bg: rgb(255 123 114 / 10%);
-    --vox-color-saturday-bg: rgb(76 141 255 / 10%);
-    --vox-color-task-day-off-bg: rgb(230 237 243 / 8%);
-    --vox-shadow: 0 8px 28px rgb(0 0 0 / 60%);
-}
 
 /* ---------- 全体 ---------- */
 
 .vox-gantt {
+    --_color-bg: var(--vox-color-bg, light-dark(#ffffff, #0d1117));
+    --_color-fg: var(--vox-color-fg, light-dark(#1f2328, #e6edf3));
+    --_color-muted: var(--vox-color-muted, light-dark(#59636e, #9198a1));
+    --_color-border: var(--vox-color-border, light-dark(#d0d7de, #30363d));
+    --_color-grid: var(--vox-color-grid, light-dark(#e8ebee, #21262d));
+    --_color-header-bg: var(--vox-color-header-bg, light-dark(#f6f8fa, #161b22));
+    --_color-hover: var(--vox-color-hover, light-dark(rgb(31 35 40 / 6%), rgb(230 237 243 / 8%)));
+    --_color-selection-bg: var(
+        --vox-color-selection-bg,
+        light-dark(rgb(47 111 222 / 10%), rgb(76 141 255 / 18%))
+    );
+    --_color-accent: var(--vox-color-accent, light-dark(#2f6fde, #4c8dff));
+    --_color-accent-fg: var(--vox-color-accent-fg, light-dark(#ffffff, #0d1117));
+    --_color-danger: var(--vox-color-danger, light-dark(#c9302c, #ff7b72));
+    --_color-ok: var(--vox-color-ok, light-dark(#1a8f63, #3fb950));
+    --_color-bar: var(--vox-color-bar, #2f6fde);
+    --_color-bar-fg: var(--vox-color-bar-fg, #ffffff);
+    --_color-summary: var(--vox-color-summary, light-dark(#59636e, #9198a1));
+    --_color-guide: var(--vox-color-guide, light-dark(#6e7781, #8b949e));
+    --_color-link: var(--vox-color-link, light-dark(#59636e, #9198a1));
+    --_color-event: var(--vox-color-event, #7c5cd6);
+    --_color-event-fg: var(--vox-color-event-fg, #ffffff);
+    --_color-today: var(--vox-color-today, light-dark(#d64545, #ff7b72));
+    --_color-holiday: var(--vox-color-holiday, light-dark(#c9302c, #ff7b72));
+    --_color-saturday: var(--vox-color-saturday, light-dark(#2563c9, #79b0ff));
+    --_color-holiday-bg: var(
+        --vox-color-holiday-bg,
+        light-dark(rgb(214 69 69 / 8%), rgb(255 123 114 / 10%))
+    );
+    --_color-saturday-bg: var(
+        --vox-color-saturday-bg,
+        light-dark(rgb(47 111 222 / 8%), rgb(76 141 255 / 10%))
+    );
+    --_color-task-day-off-bg: var(
+        --vox-color-task-day-off-bg,
+        light-dark(rgb(31 35 40 / 7%), rgb(230 237 243 / 8%))
+    );
+
+    --_font-family: var(
+        --vox-font-family,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        Roboto,
+        "Hiragino Sans",
+        "Noto Sans JP",
+        Meiryo,
+        sans-serif
+    );
+    --_font-size: var(--vox-font-size, 13px);
+    --_radius: var(--vox-radius, 4px);
+    --_indent: var(--vox-indent, 16px);
+    --_tier-height: var(--vox-tier-height, 26px);
+    --_events-height: var(--vox-events-height, 88px);
+    --_shadow: var(--vox-shadow, 0 8px 28px light-dark(rgb(15 25 35 / 20%), rgb(0 0 0 / 60%)));
+    --_focus-ring: var(--vox-focus-ring, 0 0 0 2px var(--_color-accent));
+
+    color-scheme: light dark;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -113,13 +74,21 @@
     min-height: 0;
     /* hidden だと、中の要素へのフォーカスなどで枠の中身がずれることがある。 */
     overflow: clip;
-    color: var(--vox-color-fg);
-    background: var(--vox-color-bg);
-    border: 1px solid var(--vox-color-border);
-    border-radius: var(--vox-radius);
-    font-family: var(--vox-font-family);
-    font-size: var(--vox-font-size);
+    color: var(--_color-fg);
+    background: var(--_color-bg);
+    border: 1px solid var(--_color-border);
+    border-radius: var(--_radius);
+    font-family: var(--_font-family);
+    font-size: var(--_font-size);
     line-height: 1.4;
+}
+
+.vox-gantt[data-vox-theme="light"] {
+    color-scheme: light;
+}
+
+.vox-gantt[data-vox-theme="dark"] {
+    color-scheme: dark;
 }
 
 .vox-gantt--fullscreen {
@@ -138,7 +107,7 @@
 
 .vox-gantt :focus-visible {
     outline: none;
-    box-shadow: var(--vox-focus-ring);
+    box-shadow: var(--_focus-ring);
 }
 
 .vox-gantt-icon {
@@ -158,17 +127,17 @@
     min-height: 28px;
     margin: 0;
     padding: 3px 10px;
-    border: 1px solid var(--vox-color-border);
-    border-radius: var(--vox-radius);
+    border: 1px solid var(--_color-border);
+    border-radius: var(--_radius);
     color: inherit;
-    background: var(--vox-color-bg);
+    background: var(--_color-bg);
     font: inherit;
     white-space: nowrap;
     cursor: pointer;
 }
 
 .vox-gantt-button:hover:not(:disabled) {
-    background-image: linear-gradient(var(--vox-color-hover), var(--vox-color-hover));
+    background-image: linear-gradient(var(--_color-hover), var(--_color-hover));
 }
 
 .vox-gantt-button:disabled {
@@ -177,19 +146,19 @@
 }
 
 .vox-gantt-button[aria-pressed="true"] {
-    border-color: var(--vox-color-accent);
-    color: var(--vox-color-accent);
+    border-color: var(--_color-accent);
+    color: var(--_color-accent);
 }
 
 .vox-gantt-button--primary {
-    border-color: var(--vox-color-accent);
-    color: var(--vox-color-accent-fg);
-    background: var(--vox-color-accent);
+    border-color: var(--_color-accent);
+    color: var(--_color-accent-fg);
+    background: var(--_color-accent);
 }
 
 .vox-gantt-button--danger {
-    border-color: var(--vox-color-danger);
-    color: var(--vox-color-danger);
+    border-color: var(--_color-danger);
+    color: var(--_color-danger);
 }
 
 .vox-gantt-button--ghost {
@@ -201,8 +170,8 @@
 
 .vox-gantt-segmented {
     display: inline-flex;
-    border: 1px solid var(--vox-color-border);
-    border-radius: var(--vox-radius);
+    border: 1px solid var(--_color-border);
+    border-radius: var(--_radius);
 }
 
 .vox-gantt-segmented button {
@@ -210,8 +179,8 @@
     margin: 0;
     padding: 2px 10px;
     border: 0;
-    border-radius: calc(var(--vox-radius) - 1px);
-    color: var(--vox-color-muted);
+    border-radius: calc(var(--_radius) - 1px);
+    color: var(--_color-muted);
     background: transparent;
     font: inherit;
     white-space: nowrap;
@@ -219,13 +188,13 @@
 }
 
 .vox-gantt-segmented button:hover {
-    color: var(--vox-color-fg);
-    background: var(--vox-color-hover);
+    color: var(--_color-fg);
+    background: var(--_color-hover);
 }
 
 .vox-gantt-segmented button[aria-pressed="true"] {
-    color: var(--vox-color-accent-fg);
-    background: var(--vox-color-accent);
+    color: var(--_color-accent-fg);
+    background: var(--_color-accent);
 }
 
 /* ---------- ツールバーと状態表示 ---------- */
@@ -237,7 +206,7 @@
     align-items: center;
     gap: 6px 10px;
     padding: 6px 8px;
-    border-bottom: 1px solid var(--vox-color-border);
+    border-bottom: 1px solid var(--_color-border);
 }
 
 .vox-gantt-toolbar-item {
@@ -257,15 +226,15 @@
     min-height: 26px;
     padding: 4px 10px;
     overflow: hidden;
-    border-top: 1px solid var(--vox-color-border);
-    color: var(--vox-color-muted);
+    border-top: 1px solid var(--_color-border);
+    color: var(--_color-muted);
     font-size: 0.92em;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .vox-gantt-status[data-notice] {
-    color: var(--vox-color-fg);
+    color: var(--_color-fg);
     font-weight: 600;
 }
 
@@ -308,7 +277,7 @@
     position: absolute;
     inset: 0;
     z-index: 5;
-    box-shadow: inset var(--vox-focus-ring);
+    box-shadow: inset var(--_focus-ring);
     content: "";
     pointer-events: none;
 }
@@ -324,8 +293,8 @@
     top: 0;
     z-index: 3;
     display: flex;
-    background: var(--vox-color-header-bg);
-    border-bottom: 1px solid var(--vox-color-border);
+    background: var(--_color-header-bg);
+    border-bottom: 1px solid var(--_color-border);
     user-select: none;
 }
 
@@ -336,10 +305,10 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    width: var(--vox-table-width);
+    width: var(--_table-width);
     overflow: clip;
-    background: var(--vox-color-header-bg);
-    border-right: 1px solid var(--vox-color-border);
+    background: var(--_color-header-bg);
+    border-right: 1px solid var(--_color-border);
 }
 
 .vox-gantt-table-columns {
@@ -359,7 +328,7 @@
 }
 
 .vox-gantt-head-cell + .vox-gantt-head-cell {
-    border-left: 1px solid var(--vox-color-grid);
+    border-left: 1px solid var(--_color-grid);
 }
 
 .vox-gantt-events-label {
@@ -367,9 +336,9 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    height: var(--vox-events-height);
-    border-top: 1px solid var(--vox-color-border);
-    color: var(--vox-color-muted);
+    height: var(--_events-height);
+    border-top: 1px solid var(--_color-border);
+    color: var(--_color-muted);
 }
 
 .vox-gantt-body {
@@ -380,7 +349,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(var(--vox-table-width) - 4px);
+    left: calc(var(--_table-width) - 4px);
     z-index: 4;
     width: 7px;
     cursor: col-resize;
@@ -389,7 +358,7 @@
 
 .vox-gantt-splitter:hover,
 .vox-gantt-splitter:focus-visible {
-    background: linear-gradient(var(--vox-color-accent), var(--vox-color-accent)) center / 2px 100%
+    background: linear-gradient(var(--_color-accent), var(--_color-accent)) center / 2px 100%
         no-repeat;
     box-shadow: none;
 }
@@ -399,7 +368,7 @@
     top: 50%;
     left: 50%;
     margin: 0;
-    color: var(--vox-color-muted);
+    color: var(--_color-muted);
     transform: translate(-50%, 0);
     pointer-events: none;
 }
@@ -416,7 +385,7 @@
 .vox-gantt-days,
 .vox-gantt-events {
     position: relative;
-    border-bottom: 1px solid var(--vox-color-border);
+    border-bottom: 1px solid var(--_color-border);
 }
 
 .vox-gantt-timeline-head > :last-child {
@@ -424,7 +393,7 @@
 }
 
 .vox-gantt-tier {
-    height: var(--vox-tier-height);
+    height: var(--_tier-height);
 }
 
 .vox-gantt-tier-cell {
@@ -435,7 +404,7 @@
     align-items: center;
     /* hidden にすると中の sticky が効かなくなる。 */
     overflow: clip;
-    border-right: 1px solid var(--vox-color-border);
+    border-right: 1px solid var(--_color-border);
     font-weight: 600;
     white-space: nowrap;
 }
@@ -446,11 +415,11 @@
 }
 
 .vox-gantt-days {
-    height: var(--vox-tier-height);
+    height: var(--_tier-height);
 }
 
 .vox-gantt-days[data-scale="day"] {
-    height: calc(var(--vox-tier-height) * 1.5);
+    height: calc(var(--_tier-height) * 1.5);
 }
 
 .vox-gantt-day {
@@ -462,7 +431,7 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-right: 1px solid var(--vox-color-grid);
+    border-right: 1px solid var(--_color-grid);
     font-variant-numeric: tabular-nums;
     line-height: 1.25;
     white-space: nowrap;
@@ -474,25 +443,29 @@
 }
 
 .vox-gantt-day[data-day="holiday"] {
-    color: var(--vox-color-holiday);
-    background: var(--vox-color-holiday-bg);
+    color: var(--_color-holiday);
+    background: var(--_color-holiday-bg);
 }
 
 .vox-gantt-day[data-day="saturday"] {
-    color: var(--vox-color-saturday);
-    background: var(--vox-color-saturday-bg);
+    color: var(--_color-saturday);
+    background: var(--_color-saturday-bg);
+}
+
+.vox-gantt-day[data-day="weekend"] {
+    background: var(--_color-task-day-off-bg);
 }
 
 .vox-gantt-day[data-today] {
-    box-shadow: inset 0 -3px var(--vox-color-today);
+    box-shadow: inset 0 -3px var(--_color-today);
     font-weight: 700;
 }
 
 /* ---------- 行事 ---------- */
 
 .vox-gantt-events {
-    height: var(--vox-events-height);
-    background: var(--vox-color-bg);
+    height: var(--_events-height);
+    background: var(--_color-bg);
 }
 
 .vox-gantt-event-cell {
@@ -504,7 +477,7 @@
     align-items: center;
     gap: 2px;
     padding: 3px 2px;
-    border-right: 1px solid var(--vox-color-grid);
+    border-right: 1px solid var(--_color-grid);
 }
 
 .vox-gantt-event {
@@ -515,9 +488,9 @@
     padding: 4px 2px;
     overflow: hidden;
     border: 0;
-    border-radius: var(--vox-radius);
-    color: #fff;
-    background: var(--vox-color-event);
+    border-radius: var(--_radius);
+    color: var(--_color-event-fg);
+    background: var(--_color-event);
     font: inherit;
     font-size: 0.88em;
     line-height: 1.3;
@@ -532,8 +505,8 @@
     margin: 0;
     padding: 0 2px;
     border: 0;
-    border-radius: var(--vox-radius);
-    color: var(--vox-color-muted);
+    border-radius: var(--_radius);
+    color: var(--_color-muted);
     background: transparent;
     font: inherit;
     font-size: 0.85em;
@@ -541,7 +514,7 @@
 }
 
 .vox-gantt-event-more:hover {
-    background: var(--vox-color-hover);
+    background: var(--_color-hover);
 }
 
 .vox-gantt-event-add {
@@ -551,7 +524,7 @@
     min-width: 22px;
     min-height: 22px;
     padding: 2px;
-    background: var(--vox-color-bg);
+    background: var(--_color-bg);
     opacity: 0;
     transform: translateX(-50%);
 }
@@ -567,11 +540,11 @@
     left: 0;
     z-index: 2;
     flex: none;
-    width: var(--vox-table-width);
+    width: var(--_table-width);
     height: 100%;
     overflow: clip;
-    background: var(--vox-color-bg);
-    border-right: 1px solid var(--vox-color-border);
+    background: var(--_color-bg);
+    border-right: 1px solid var(--_color-border);
     user-select: none;
 }
 
@@ -580,15 +553,15 @@
     left: 0;
     display: flex;
     width: 100%;
-    border-bottom: 1px solid var(--vox-color-grid);
+    border-bottom: 1px solid var(--_color-grid);
 }
 
 .vox-gantt-row:hover {
-    background: var(--vox-color-hover);
+    background: var(--_color-hover);
 }
 
 .vox-gantt-row[aria-selected="true"] {
-    background: var(--vox-color-selection-bg);
+    background: var(--_color-selection-bg);
 }
 
 .vox-gantt-row[data-dragging] {
@@ -596,7 +569,7 @@
 }
 
 .vox-gantt-row[data-drop-inside] {
-    box-shadow: inset 0 0 0 2px var(--vox-color-accent);
+    box-shadow: inset 0 0 0 2px var(--_color-accent);
 }
 
 .vox-gantt-row[data-parent] [data-vox-column="name"] {
@@ -613,7 +586,7 @@
 /* 表を狭めたときは、名前を残して右の列から隠す。 */
 .vox-gantt-cell:first-child,
 .vox-gantt-head-cell:first-child {
-    min-width: min(140px, var(--vox-table-width));
+    min-width: min(140px, var(--_table-width));
 }
 
 .vox-gantt-cell:first-child {
@@ -622,7 +595,7 @@
 }
 
 .vox-gantt-cell + .vox-gantt-cell {
-    border-left: 1px solid var(--vox-color-grid);
+    border-left: 1px solid var(--_color-grid);
     font-variant-numeric: tabular-nums;
 }
 
@@ -648,7 +621,7 @@
     justify-content: center;
     width: 16px;
     height: 100%;
-    color: var(--vox-color-muted);
+    color: var(--_color-muted);
     opacity: 0;
 }
 
@@ -690,7 +663,7 @@
     min-width: 22px;
     min-height: 22px;
     padding: 2px;
-    background: var(--vox-color-bg);
+    background: var(--_color-bg);
     opacity: 0;
 }
 
@@ -710,10 +683,10 @@
     height: 18px;
     min-height: 0;
     padding: 0;
-    border-color: var(--vox-color-accent);
+    border-color: var(--_color-accent);
     border-radius: 50%;
-    color: var(--vox-color-accent);
-    background: var(--vox-color-bg);
+    color: var(--_color-accent);
+    background: var(--_color-bg);
     opacity: 0;
     pointer-events: none;
 }
@@ -751,26 +724,25 @@
     height: calc(100% - 6px);
     margin: 0;
     padding: 0 4px;
-    border: 1px solid var(--vox-color-accent);
-    border-radius: var(--vox-radius);
+    border: 1px solid var(--_color-accent);
+    border-radius: var(--_radius);
     color: inherit;
-    background: var(--vox-color-bg);
+    background: var(--_color-bg);
     font: inherit;
     font-weight: 400;
 }
 
 .vox-gantt-inline-input[aria-invalid] {
-    border-color: var(--vox-color-danger);
+    border-color: var(--_color-danger);
 }
 
 .vox-gantt-drop-line {
     position: absolute;
     right: 0;
-    left: 0;
     z-index: 2;
     height: 2px;
     margin-top: -1px;
-    background: var(--vox-color-accent);
+    background: var(--_color-accent);
     pointer-events: none;
 }
 
@@ -781,18 +753,12 @@
     flex: none;
     isolation: isolate;
     overflow: clip;
-    /* 縦線は列ごと、横線は行ごとに 1 本。 */
-    background:
-        repeating-linear-gradient(
-            to right,
-            transparent 0 calc(var(--vox-column-width) - 1px),
-            var(--vox-color-grid) calc(var(--vox-column-width) - 1px) var(--vox-column-width)
-        ),
-        repeating-linear-gradient(
-            to bottom,
-            transparent 0 calc(var(--vox-row-height) - 1px),
-            var(--vox-color-grid) calc(var(--vox-row-height) - 1px) var(--vox-row-height)
-        );
+    /* 縦線は列ごとに 1 本。横線は行（lane）が引く。 */
+    background: repeating-linear-gradient(
+        to right,
+        transparent 0 calc(var(--_column-width) - 1px),
+        var(--_color-grid) calc(var(--_column-width) - 1px) var(--_column-width)
+    );
     user-select: none;
 }
 
@@ -805,25 +771,30 @@
 }
 
 .vox-gantt-day-off[data-day="holiday"] {
-    background: var(--vox-color-holiday-bg);
+    background: var(--_color-holiday-bg);
+}
+
+.vox-gantt-day-off[data-day="weekend"] {
+    background: var(--_color-task-day-off-bg);
 }
 
 .vox-gantt-day-off[data-day="saturday"] {
-    background: var(--vox-color-saturday-bg);
+    background: var(--_color-saturday-bg);
 }
 
 .vox-gantt-task-day-off {
-    background: var(--vox-color-task-day-off-bg);
+    background: var(--_color-task-day-off-bg);
 }
 
 .vox-gantt-lane {
     position: absolute;
     right: 0;
     left: 0;
+    border-bottom: 1px solid var(--_color-grid);
 }
 
 .vox-gantt-lane[data-selected] {
-    background: var(--vox-color-selection-bg);
+    background: var(--_color-selection-bg);
 }
 
 /* 子孫全体の期間 */
@@ -834,7 +805,7 @@
     margin-top: -5px;
     border: solid;
     border-width: 4px 2px 0;
-    color: var(--vox-color-summary);
+    color: var(--_color-summary);
     pointer-events: none;
 }
 
@@ -843,8 +814,8 @@
     top: 3px;
     bottom: 3px;
     border: 1.5px dashed;
-    border-radius: var(--vox-radius);
-    color: var(--vox-color-guide);
+    border-radius: var(--_radius);
+    color: var(--_color-guide);
 }
 
 .vox-gantt-guide > span {
@@ -862,7 +833,7 @@
     top: 0;
     bottom: 0;
     width: 0;
-    border-left: 2px solid var(--vox-color-today);
+    border-left: 2px solid var(--_color-today);
     margin-left: -1px;
     opacity: 0.7;
     pointer-events: none;
@@ -871,11 +842,11 @@
 /* ---------- バー ---------- */
 
 .vox-gantt-bar {
-    --vox-bar-current: var(--vox-bar-color, var(--vox-color-bar));
+    --_bar-color: var(--vox-bar-color, var(--_color-bar));
 
     position: absolute;
-    z-index: 1;
-    color: var(--vox-bar-text, var(--vox-color-bar-fg));
+    z-index: 2;
+    color: var(--vox-bar-text, var(--_color-bar-fg));
     cursor: pointer;
 }
 
@@ -890,8 +861,8 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    border-radius: var(--vox-radius);
-    background: var(--vox-bar-current);
+    border-radius: var(--_radius);
+    background: var(--_bar-color);
 }
 
 .vox-gantt-bar[data-clipped-start] .vox-gantt-bar-body {
@@ -923,21 +894,21 @@
 }
 
 .vox-gantt-bar[data-variant="dashed"] {
-    color: var(--vox-color-fg);
+    color: var(--_color-fg);
 }
 
 .vox-gantt-bar[data-variant="dashed"] .vox-gantt-bar-body {
-    border: 2px dashed var(--vox-bar-current);
-    background: var(--vox-color-bg);
+    border: 2px dashed var(--_bar-color);
+    background: var(--_color-bg);
 }
 
 .vox-gantt-bar[data-variant="dashed"] .vox-gantt-bar-progress {
-    background: var(--vox-bar-current);
+    background: var(--_bar-color);
     opacity: 0.25;
 }
 
 .vox-gantt-bar[data-variant="milestone"] {
-    color: var(--vox-color-fg);
+    color: var(--_color-fg);
 }
 
 .vox-gantt-bar[data-variant="milestone"] .vox-gantt-bar-body {
@@ -949,7 +920,7 @@
     position: absolute;
     inset: 14%;
     border-radius: 2px;
-    background: var(--vox-bar-current);
+    background: var(--_bar-color);
     content: "";
     transform: rotate(45deg);
 }
@@ -969,8 +940,8 @@
     padding: 0 4px;
     overflow: hidden;
     border-radius: 3px;
-    color: var(--vox-color-bg);
-    background: var(--vox-color-fg);
+    color: var(--_color-bg);
+    background: var(--_color-fg);
     font-size: 10px;
     line-height: 13px;
     text-overflow: ellipsis;
@@ -991,8 +962,8 @@
 .vox-gantt-bar[data-selected] .vox-gantt-bar-body,
 .vox-gantt-bar[data-selected][data-variant="milestone"] .vox-gantt-bar-body::before {
     box-shadow:
-        0 0 0 1.5px var(--vox-color-bg),
-        0 0 0 3.5px var(--vox-color-fg);
+        0 0 0 1.5px var(--_color-bg),
+        0 0 0 3.5px var(--_color-fg);
 }
 
 .vox-gantt-bar[data-selected][data-variant="milestone"] .vox-gantt-bar-body {
@@ -1000,7 +971,7 @@
 }
 
 .vox-gantt-bar[data-copied] .vox-gantt-bar-body {
-    outline: 2px dashed var(--vox-color-accent);
+    outline: 2px dashed var(--_color-accent);
     outline-offset: 3px;
 }
 
@@ -1016,7 +987,7 @@
 
 .vox-gantt-bar[data-ghost="blocked"] .vox-gantt-bar-body,
 .vox-gantt-bar[data-target="blocked"] .vox-gantt-bar-body {
-    outline: 2px solid var(--vox-color-danger);
+    outline: 2px solid var(--_color-danger);
     outline-offset: 1px;
 }
 
@@ -1025,7 +996,7 @@
 }
 
 .vox-gantt-bar[data-target="ok"] .vox-gantt-bar-body {
-    outline: 2px solid var(--vox-color-ok);
+    outline: 2px solid var(--_color-ok);
     outline-offset: 1px;
 }
 
@@ -1072,9 +1043,9 @@
 .vox-gantt-bar-dot::after {
     position: absolute;
     inset: 3px;
-    border: 2px solid var(--vox-color-accent);
+    border: 2px solid var(--_color-accent);
     border-radius: 50%;
-    background: var(--vox-color-bg);
+    background: var(--_color-bg);
     content: "";
 }
 
@@ -1111,13 +1082,14 @@
     position: absolute;
     top: 0;
     left: 0;
-    z-index: 2;
+    /* バーの下に描く。バーの文字と、矢印を引き出す点を隠さないため。 */
+    z-index: 1;
     overflow: visible;
     pointer-events: none;
 }
 
 .vox-gantt-link {
-    color: var(--vox-color-link);
+    color: var(--_color-link);
 }
 
 .vox-gantt-link path {
@@ -1130,8 +1102,7 @@
     stroke-linejoin: round;
 }
 
-.vox-gantt-link:not([data-type="finish-to-start"]):not(.vox-gantt-link--preview)
-    .vox-gantt-link-line {
+.vox-gantt-link:not([data-type="FS"]):not(.vox-gantt-link--preview) .vox-gantt-link-line {
     stroke-dasharray: 5 3;
 }
 
@@ -1156,7 +1127,7 @@
 
 .vox-gantt-link[data-selected],
 .vox-gantt-link--preview {
-    color: var(--vox-color-accent) !important;
+    color: var(--_color-accent) !important;
 }
 
 .vox-gantt-link[data-selected] .vox-gantt-link-line {
@@ -1169,7 +1140,7 @@
 }
 
 .vox-gantt-link--preview[data-blocked] {
-    color: var(--vox-color-danger) !important;
+    color: var(--_color-danger) !important;
 }
 
 .vox-gantt-link-delete {
@@ -1182,8 +1153,8 @@
     padding: 2px;
     border: 0;
     border-radius: 50%;
-    color: var(--vox-color-bg);
-    background: var(--vox-color-danger);
+    color: var(--_color-bg);
+    background: var(--_color-danger);
     transform: translate(-50%, -50%);
 }
 
@@ -1199,15 +1170,15 @@
     margin: 0;
     padding: 4px;
     overflow: auto;
-    border: 1px solid var(--vox-color-border);
-    border-radius: calc(var(--vox-radius) + 2px);
-    color: var(--vox-color-fg);
-    background: var(--vox-color-bg);
-    box-shadow: var(--vox-shadow);
+    border: 1px solid var(--_color-border);
+    border-radius: calc(var(--_radius) + 2px);
+    color: var(--_color-fg);
+    background: var(--_color-bg);
+    box-shadow: var(--_shadow);
 }
 
 .vox-gantt .vox-gantt-menu:focus-visible {
-    box-shadow: var(--vox-shadow);
+    box-shadow: var(--_shadow);
 }
 
 .vox-gantt-menu-item {
@@ -1219,7 +1190,7 @@
     margin: 0;
     padding: 6px 10px;
     border: 0;
-    border-radius: var(--vox-radius);
+    border-radius: var(--_radius);
     color: inherit;
     background: transparent;
     font: inherit;
@@ -1230,7 +1201,7 @@
 .vox-gantt .vox-gantt-menu-item:hover:not(:disabled),
 .vox-gantt .vox-gantt-menu-item:focus {
     outline: none;
-    background: var(--vox-color-hover);
+    background: var(--_color-hover);
     box-shadow: none;
 }
 
@@ -1240,11 +1211,11 @@
 }
 
 .vox-gantt-menu-item[data-danger] {
-    color: var(--vox-color-danger);
+    color: var(--_color-danger);
 }
 
 .vox-gantt-menu-item kbd {
-    color: var(--vox-color-muted);
+    color: var(--_color-muted);
     font: inherit;
     font-size: 0.88em;
 }
@@ -1252,7 +1223,7 @@
 .vox-gantt-menu-line {
     height: 1px;
     margin: 4px 0;
-    background: var(--vox-color-border);
+    background: var(--_color-border);
 }
 
 /* ---------- 編集画面 ---------- */
@@ -1262,11 +1233,11 @@
     max-height: calc(100dvh - 32px);
     margin: auto;
     padding: 0;
-    border: 1px solid var(--vox-color-border);
-    border-radius: calc(var(--vox-radius) + 4px);
-    color: var(--vox-color-fg);
-    background: var(--vox-color-bg);
-    box-shadow: var(--vox-shadow);
+    border: 1px solid var(--_color-border);
+    border-radius: calc(var(--_radius) + 4px);
+    color: var(--_color-fg);
+    background: var(--_color-bg);
+    box-shadow: var(--_shadow);
 }
 
 .vox-gantt-dialog::backdrop {
@@ -1283,7 +1254,7 @@
 
 .vox-gantt-dialog-header {
     justify-content: space-between;
-    border-bottom: 1px solid var(--vox-color-border);
+    border-bottom: 1px solid var(--_color-border);
 }
 
 .vox-gantt-dialog-header h2 {
@@ -1306,7 +1277,7 @@
 
 .vox-gantt-dialog-footer {
     justify-content: flex-end;
-    border-top: 1px solid var(--vox-color-border);
+    border-top: 1px solid var(--_color-border);
 }
 
 .vox-gantt-dialog-delete {
@@ -1320,7 +1291,7 @@
 }
 
 .vox-gantt-field-label {
-    color: var(--vox-color-muted);
+    color: var(--_color-muted);
     font-size: 0.92em;
 }
 
@@ -1330,10 +1301,10 @@
     min-height: 32px;
     margin: 0;
     padding: 4px 8px;
-    border: 1px solid var(--vox-color-border);
-    border-radius: var(--vox-radius);
+    border: 1px solid var(--_color-border);
+    border-radius: var(--_radius);
     color: inherit;
-    background: var(--vox-color-bg);
+    background: var(--_color-bg);
     font: inherit;
 }
 
@@ -1371,22 +1342,22 @@
 }
 
 .vox-gantt-color--default {
-    border: 1px dashed var(--vox-color-muted);
+    border: 1px dashed var(--_color-muted);
     background: linear-gradient(
         to top right,
         transparent calc(50% - 1px),
-        var(--vox-color-danger) calc(50% - 1px) calc(50% + 1px),
+        var(--_color-danger) calc(50% - 1px) calc(50% + 1px),
         transparent calc(50% + 1px)
     );
 }
 
 .vox-gantt-color[aria-pressed="true"] {
-    outline: 2px solid var(--vox-color-fg);
+    outline: 2px solid var(--_color-fg);
     outline-offset: 2px;
 }
 
 .vox-gantt-error {
-    color: var(--vox-color-danger);
+    color: var(--_color-danger);
 }
 
 /* ---------- 動きを減らす設定 ---------- */

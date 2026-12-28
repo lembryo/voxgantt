@@ -1,97 +1,99 @@
-import { useEffect } from "react"
-import { useLatest } from "../../hooks/useControlled"
-import type { DialogState } from "../../state/types"
-import { useGanttContext } from "../../state/context"
+import { useCallback, useEffect } from "react"
+import type { Dialog as DialogState } from "../../engine/state"
+import { taskOf } from "../../engine/view"
+import { useGantt } from "../../hooks/useGantt"
 import { Button } from "../atoms/Button"
 import { Dialog } from "../molecules/Dialog"
 import { Menu } from "../molecules/Menu"
+import { BarEditor } from "./BarEditor"
+import { EventEditor } from "./EventEditor"
 
-const DialogSwitch = ({ dialog }: { dialog: DialogState }) => {
-    const { labels, actions, components, tree, can } = useGanttContext()
-    const { BarEditor, EventEditor } = components
-    const close = () => actions.closeDialog()
+const Editor = ({ dialog }: { dialog: DialogState }) => {
+    const { view, actions, props } = useGantt()
+    const close = actions.closeDialog
 
-    if (dialog.kind === "confirm") {
-        return (
-            <Dialog
-                title={labels.delete}
-                closeLabel={labels.close}
-                onClose={close}
-                onSubmit={() => actions.closeDialog(true)}
-                footer={
-                    <>
-                        <Button onClick={close}>{labels.cancel}</Button>
-                        <Button variant="danger" type="submit">
-                            {labels.delete}
-                        </Button>
-                    </>
-                }
-            >
-                <p>{dialog.message}</p>
-            </Dialog>
-        )
-    }
-    if (dialog.kind === "bar") {
+    if (dialog.type === "bar") {
         const { bar, isNew } = dialog
-        const task = tree.byId.get(bar.taskId)?.task
-        if (!BarEditor || !task) return null
-        const remove = () => {
-            close()
-            void actions.deleteBar(bar.id)
+        const task = taskOf(view, bar.taskId) ?? dialog.task
+        const Component = props.components?.BarEditor ?? BarEditor
+        const deletable = !isNew && view.can("barDelete", { task, bar })
+        const remove = async () => {
+            if (await actions.deleteBar(bar.id)) close()
         }
         return (
-            <BarEditor
+            <Component
                 bar={bar}
                 task={task}
                 isNew={isNew}
                 onSave={(next) => actions.saveBar(next, isNew)}
-                onDelete={!isNew && can("barDelete", task, bar) ? remove : undefined}
+                onDelete={deletable ? () => void remove() : undefined}
                 onClose={close}
             />
         )
     }
     const { event, isNew } = dialog
-    if (!EventEditor) return null
-    const remove = () => {
-        close()
-        void actions.deleteEvent(event.id)
+    const Component = props.components?.EventEditor ?? EventEditor
+    const remove = async () => {
+        if (await actions.deleteEvent(event.id)) close()
     }
     return (
-        <EventEditor
+        <Component
             event={event}
             isNew={isNew}
             onSave={(next) => actions.saveEvent(next, isNew)}
-            onDelete={isNew ? undefined : remove}
+            onDelete={isNew ? undefined : () => void remove()}
             onClose={close}
         />
     )
 }
 
-/** 図の上に重ねて出すもの（メニュー・編集画面・確認）。 */
-export const Overlays = ({ onRefocus }: { onRefocus: () => void }) => {
-    const { menu, dialog, labels, actions } = useGanttContext()
-    const refocus = useLatest(onRefocus)
-    const open = dialog !== null
-    // 編集画面が消えてから図へフォーカスを戻し、キー操作を続けられるようにする。
-    useEffect(() => {
-        if (!open) return
-        const back = () => refocus.current()
-        return back
-    }, [open, refocus])
+const Confirm = () => {
+    const { labels, state } = useGantt().view
+    const { confirm } = state
+    if (!confirm) return null
+    return (
+        <Dialog
+            title={labels.delete}
+            closeLabel={labels.close}
+            onClose={() => confirm.answer(false)}
+            onSubmit={() => confirm.answer(true)}
+            footer={
+                <>
+                    <Button onClick={() => confirm.answer(false)}>{labels.cancel}</Button>
+                    <Button variant="danger" type="submit">
+                        {labels.delete}
+                    </Button>
+                </>
+            }
+        >
+            <p>{confirm.message}</p>
+        </Dialog>
+    )
+}
+
+/** 図の上に重ねて出すもの（メニュー・編集画面・削除の確認）。 */
+export const Overlays = () => {
+    const { view, actions, refocus } = useGantt()
+    const { menu, dialog, confirm } = view.state
+    const { closeMenu } = actions
+
+    // 編集画面や確認が閉じたら図へフォーカスを戻し、キー操作を続けられるようにする。
+    const open = dialog !== null || confirm !== null
+    useEffect(() => (open ? refocus : undefined), [open, refocus])
+
+    const onMenuClose = useCallback(
+        (back: boolean) => {
+            closeMenu()
+            if (back) refocus()
+        },
+        [closeMenu, refocus],
+    )
 
     return (
         <>
-            {menu && (
-                <Menu
-                    menu={menu}
-                    label={labels.menu}
-                    onClose={(refocus) => {
-                        actions.closeMenu()
-                        if (refocus) onRefocus()
-                    }}
-                />
-            )}
-            {dialog && <DialogSwitch dialog={dialog} />}
+            {menu && <Menu menu={menu} label={view.labels.menu} onClose={onMenuClose} />}
+            {dialog && <Editor dialog={dialog} />}
+            <Confirm />
         </>
     )
 }

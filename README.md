@@ -11,7 +11,7 @@ An interactive Gantt chart for React 19. Give it plain data; it gives you back n
 - Day, week and month scales, holidays, per-row days off, Japanese and English UI
 - Restyle with CSS variables. Turn each operation on or off, or replace the editors with your own
 - Draws only what is on screen, so thousands of rows stay usable
-- No runtime dependencies besides React. A standalone build works without React
+- No runtime dependencies besides React. A standalone build works in pages without React
 
 ## Install
 
@@ -19,7 +19,7 @@ An interactive Gantt chart for React 19. Give it plain data; it gives you back n
 npm install @lembryo/voxgantt
 ```
 
-React 19 or later is required.
+React 19 or later is required. The styles use `light-dark()`: Chrome 123, Edge 123, Firefox 120, Safari 17.5 or later.
 
 ## Quick start
 
@@ -56,12 +56,12 @@ The chart fills its parent, so **give the parent a height**. Dates are `"YYYY-MM
 ## Saving only what changed
 
 ```tsx
-import { diffGanttData, type GanttChange, type GanttData } from "@lembryo/voxgantt"
+import type { GanttChange, GanttData } from "@lembryo/voxgantt"
 
 const handleChange = (next: GanttData, change: GanttChange) => {
     setData(next)
-    const { bars } = diffGanttData(change.previous, next)
-    save(bars.added, bars.updated, bars.removed)
+    const { added, updated, removed } = change.diff.bars // tasks, links and events too
+    save(added, updated, removed)
 }
 ```
 
@@ -99,7 +99,7 @@ See the [documentation](https://lembryo.github.io/voxgantt/en/) for every prop, 
 
 ```sh
 npm install
-npm run dev      # playground
+npm run dev      # rebuild dist on every change
 npm run verify   # lint, types, tests, build
 ```
 

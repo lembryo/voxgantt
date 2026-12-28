@@ -4,40 +4,44 @@ type Props = {
     label: string
     initial: string
     /** 受け付けられなければ理由を返す。 */
-    onCommit: (text: string) => string | null
+    onSubmit: (text: string) => string | null
+    onCancel: () => void
     onError: (message: string) => void
-    /** refocus が true なら、キー操作を続けられるようフォーカスを図へ戻す。 */
-    onClose: (refocus: boolean) => void
+    /** キー操作で終えたとき。フォーカスを図へ戻す。 */
+    onDone: () => void
 }
 
 /** 表のマスの中の入力欄。Enter か欄の外で確定、Esc で取り消し。 */
-export const InlineEditor = ({ label, initial, onCommit, onError, onClose }: Props) => {
+export const InlineEditor = (props: Props) => {
     const ref = useRef<HTMLInputElement>(null)
-    /** 確定した後に、欄が消えることで起きる blur を無視する。 */
+    /** 終えた後に、欄が消えることで起きる blur を無視する。 */
     const closed = useRef(false)
     const [invalid, setInvalid] = useState(false)
 
     useEffect(() => {
+        closed.current = false
         ref.current?.focus({ preventScroll: true })
         ref.current?.select()
     }, [])
 
-    const close = (refocus: boolean) => {
-        closed.current = true
-        onClose(refocus)
-    }
-
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
         e.stopPropagation()
-        // 日本語入力の変換を確定する Enter では閉じない。
+        // 日本語入力の変換を確定する Enter では終えない。
         if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (e.key === "Escape") {
-            close(true)
+            closed.current = true
+            props.onCancel()
+            props.onDone()
         } else if (e.key === "Enter") {
-            const error = onCommit(e.currentTarget.value)
-            setInvalid(error !== null)
-            if (error === null) close(true)
-            else onError(error)
+            closed.current = true
+            const error = props.onSubmit(e.currentTarget.value)
+            if (error === null) {
+                props.onDone()
+                return
+            }
+            closed.current = false
+            setInvalid(true)
+            if (error) props.onError(error)
         }
     }
 
@@ -45,14 +49,15 @@ export const InlineEditor = ({ label, initial, onCommit, onError, onClose }: Pro
         <input
             ref={ref}
             className="vox-gantt-inline-input"
-            aria-label={label}
+            aria-label={props.label}
             aria-invalid={invalid || undefined}
-            defaultValue={initial}
+            defaultValue={props.initial}
             onKeyDown={onKeyDown}
             onBlur={(e) => {
                 if (closed.current) return
-                onCommit(e.currentTarget.value)
-                close(false)
+                closed.current = true
+                // 受け付けられない値なら、元の値に戻して終える。
+                if (props.onSubmit(e.currentTarget.value) !== null) props.onCancel()
             }}
         />
     )

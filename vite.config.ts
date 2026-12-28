@@ -1,21 +1,22 @@
 import { readFileSync } from "node:fs"
-import react from "@vitejs/plugin-react"
+import { createRequire } from "node:module"
 import { defineConfig } from "vite"
 
+const { resolve } = createRequire(import.meta.url)
+
 /** 同梱する React のライセンス表示。最小化で消えるため、後から先頭に付ける。 */
-const bundledLicense = () =>
-    `/*!\nThis file bundles React.\n\n${readFileSync("node_modules/react/LICENSE", "utf8").trim()}\n*/`
+const bundledLicense = () => {
+    const file = resolve("react/package.json").replace(/package\.json$/, "LICENSE")
+    return `/*!\nThis file bundles React.\n\n${readFileSync(file, "utf8").trim()}\n*/`
+}
 
 /**
- * - `vite`                          playground/ を開く
  * - `vite build`                    React から使う版。React は同梱しない
  * - `vite build --mode standalone`  React を同梱し、script タグだけで使える版
  */
-export default defineConfig(({ command, mode }) => {
-    if (command === "serve") return { root: "playground", plugins: [react()] }
+export default defineConfig(({ mode }) => {
     if (mode === "standalone") {
         return {
-            plugins: [react()],
             define: { "process.env.NODE_ENV": JSON.stringify("production") },
             build: {
                 emptyOutDir: false,
@@ -33,7 +34,6 @@ export default defineConfig(({ command, mode }) => {
         }
     }
     return {
-        plugins: [react()],
         build: {
             sourcemap: true,
             lib: {
@@ -42,9 +42,7 @@ export default defineConfig(({ command, mode }) => {
                 fileName: (format) => (format === "es" ? "index.js" : "index.cjs"),
                 cssFileName: "voxgantt",
             },
-            rolldownOptions: {
-                external: ["react", "react-dom", "react/jsx-runtime"],
-            },
+            rolldownOptions: { external: ["react", "react-dom", "react/jsx-runtime"] },
         },
     }
 })

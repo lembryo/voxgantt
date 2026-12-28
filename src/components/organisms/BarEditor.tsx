@@ -1,18 +1,29 @@
-import { DEFAULT_COLORS } from "../../core/color"
 import { useDraft } from "../../hooks/useDraft"
-import { useGanttContext } from "../../state/context"
-import type { BarEditorProps } from "../../types"
+import { useGantt } from "../../hooks/useGantt"
+import { DEFAULT_COLORS } from "../../model/color"
+import type { BarEditorProps, GanttBar } from "../../types"
 import { Field } from "../atoms/Field"
 import { ColorPicker } from "../molecules/ColorPicker"
 import { EditorDialog } from "../molecules/EditorDialog"
 
-/** 既定の、バーの編集画面。 */
+const toProgress = (value: number): number | undefined =>
+    Number.isNaN(value) ? undefined : Math.min(100, Math.max(0, value))
+
+/** 既定の、バーの編集画面。空にした項目は「指定なし」にする。 */
 export const BarEditor = ({ bar, task, isNew, onSave, onDelete, onClose }: BarEditorProps) => {
-    const { labels, props } = useGanttContext()
-    const { draft, change, error, setError } = useDraft(bar)
+    const { view, props } = useGantt()
+    const { labels } = view
+    const { draft, change, error, setError } = useDraft<GanttBar>({
+        ...bar,
+        end: bar.end ?? bar.start,
+    })
+    const { milestone = false } = draft
 
     const save = () => {
-        const message = onSave(draft.milestone ? { ...draft, end: draft.start } : draft)
+        // 1 日だけのバーで終了日が省かれていたら、変えない限り省いたままにする。
+        const omitEnd = bar.end === undefined && draft.end === draft.start
+        const end = milestone ? draft.start : draft.end
+        const message = onSave({ ...draft, end: omitEnd ? undefined : end })
         if (message === null) onClose()
         else setError(message)
     }
@@ -27,14 +38,14 @@ export const BarEditor = ({ bar, task, isNew, onSave, onDelete, onClose }: BarEd
             onClose={onClose}
         >
             <div className="vox-gantt-field-row">
-                <Field label={draft.milestone ? labels.fieldDate : labels.fieldStart}>
+                <Field label={milestone ? labels.fieldDate : labels.fieldStart}>
                     <input
                         type="date"
                         value={draft.start}
                         onChange={(e) => change({ start: e.target.value })}
                     />
                 </Field>
-                {!draft.milestone && (
+                {!milestone && (
                     <Field label={labels.fieldEnd}>
                         <input
                             type="date"
@@ -48,12 +59,11 @@ export const BarEditor = ({ bar, task, isNew, onSave, onDelete, onClose }: BarEd
             <label className="vox-gantt-check">
                 <input
                     type="checkbox"
-                    checked={draft.milestone ?? false}
+                    checked={milestone}
                     onChange={(e) => change({ milestone: e.target.checked || undefined })}
                 />
                 {labels.fieldMilestone}
             </label>
-            {/* 空の文字は「指定なし」として扱う。 */}
             <Field label={labels.fieldLabel}>
                 <input
                     type="text"
@@ -68,7 +78,7 @@ export const BarEditor = ({ bar, task, isNew, onSave, onDelete, onClose }: BarEd
                     onChange={(e) => change({ note: e.target.value || undefined })}
                 />
             </Field>
-            {!draft.milestone && (
+            {!milestone && (
                 <div className="vox-gantt-field-row">
                     <Field label={labels.fieldVariant}>
                         <select
@@ -89,14 +99,9 @@ export const BarEditor = ({ bar, task, isNew, onSave, onDelete, onClose }: BarEd
                             min={0}
                             max={100}
                             value={draft.progress ?? ""}
-                            onChange={(e) => {
-                                const value = e.target.valueAsNumber
-                                change({
-                                    progress: Number.isNaN(value)
-                                        ? undefined
-                                        : Math.min(100, Math.max(0, value)),
-                                })
-                            }}
+                            onChange={(e) =>
+                                change({ progress: toProgress(e.target.valueAsNumber) })
+                            }
                         />
                     </Field>
                 </div>

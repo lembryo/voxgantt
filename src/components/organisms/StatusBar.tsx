@@ -1,32 +1,31 @@
 import { useEffect } from "react"
-import { useLatest } from "../../hooks/useControlled"
-import { useGanttContext } from "../../state/context"
-import { describeBar } from "../../state/describe"
-import type { GanttState } from "../../state/types"
+import { describeBar, taskOf, type GanttView } from "../../engine/view"
+import { useGantt } from "../../hooks/useGantt"
 
+/** お知らせを出しておく時間。 */
 const NOTICE_MS = 6000
 
-const statusText = (gantt: GanttState): string => {
-    const { notice, selection, labels, mode } = gantt
-    if (notice !== null) return notice
-    if (selection?.type === "bar") return describeBar(gantt, selection.id)
+const statusText = (view: GanttView): string => {
+    const { selection, labels, mode, bars, state } = view
+    if (state.notice !== null) return state.notice
+    const bar = selection?.type === "bar" ? bars.byId.get(selection.id)?.bar : undefined
+    if (bar) return describeBar(view, bar)
     if (mode === "link") return labels.hintLink
     if (mode === "copy") return labels.hintCopy
-    if (selection?.type === "task") return gantt.tree.byId.get(selection.id)?.task.name ?? ""
-    return ""
+    return selection?.type === "task" ? (taskOf(view, selection.id)?.name ?? "") : ""
 }
 
-/** 選んでいるものの説明と、操作のお知らせ。読み上げソフトにも伝わる。 */
+/** 選んでいるものの説明と、操作のお知らせ。隠していても、読み上げソフトには伝わる。 */
 export const StatusBar = () => {
-    const gantt = useGanttContext()
-    const { notice, props } = gantt
-    const setNotice = useLatest(gantt.setNotice)
+    const { view, actions, props } = useGantt()
+    const { notice } = view.state
+    const { clearNotice } = actions
 
     useEffect(() => {
         if (notice === null) return
-        const timer = setTimeout(() => setNotice.current(null), NOTICE_MS)
+        const timer = setTimeout(clearNotice, NOTICE_MS)
         return () => clearTimeout(timer)
-    }, [notice, setNotice])
+    }, [notice, clearNotice])
 
     return (
         <div
@@ -35,7 +34,7 @@ export const StatusBar = () => {
             data-notice={notice !== null || undefined}
             role="status"
         >
-            {statusText(gantt)}
+            {statusText(view)}
         </div>
     )
 }
