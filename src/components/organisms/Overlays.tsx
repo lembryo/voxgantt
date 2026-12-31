@@ -33,6 +33,7 @@ const Editor = ({ dialog }: { dialog: DialogState }) => {
     }
     const { event, isNew } = dialog
     const Component = props.components?.EventEditor ?? EventEditor
+    const deletable = !isNew && view.can("eventEdit", { event })
     const remove = async () => {
         if (await actions.deleteEvent(event.id)) close()
     }
@@ -41,7 +42,7 @@ const Editor = ({ dialog }: { dialog: DialogState }) => {
             event={event}
             isNew={isNew}
             onSave={(next) => actions.saveEvent(next, isNew)}
-            onDelete={isNew ? undefined : () => void remove()}
+            onDelete={deletable ? () => void remove() : undefined}
             onClose={close}
         />
     )

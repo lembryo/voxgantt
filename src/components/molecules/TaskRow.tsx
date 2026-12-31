@@ -1,5 +1,6 @@
-import type { ReactNode } from "react"
-import type { ResolvedColumn } from "../../engine/columns"
+import type { CSSProperties, ReactNode } from "react"
+import { firstColumnWidth, type ResolvedColumn } from "../../engine/columns"
+import { hasTaskMenu } from "../../engine/menu"
 import { isLocked } from "../../engine/view"
 import { useGantt } from "../../hooks/useGantt"
 import type { Row } from "../../model/layout"
@@ -7,16 +8,27 @@ import { IconButton } from "../atoms/Button"
 import { Icon } from "../atoms/Icon"
 import { InlineEditor } from "./InlineEditor"
 
-type Props = { row: Row; dragging: boolean; dropInside: boolean }
+type Props = {
+    row: Row
+    /** いちばん下の行か。 */
+    last: boolean
+    dragging: boolean
+    dropInside: boolean
+}
 
 /** 最初の列は余った幅を受け取り、残りは決まった幅にする。 */
-export const columnFlex = (column: ResolvedColumn, index: number): string =>
-    `${index === 0 ? "1 1" : "0 0"} ${column.width}px`
+export const columnStyle = (column: ResolvedColumn, index: number): CSSProperties =>
+    index === 0
+        ? {
+              flex: `1 1 ${column.width}px`,
+              minWidth: `min(${firstColumnWidth(column)}px, var(--_table-width))`,
+          }
+        : { flex: `0 0 ${column.width}px` }
 
 /** 左の表の 1 行。クリックやドラッグは親がまとめて受け取る。 */
-export const TaskRow = ({ row, dragging, dropInside }: Props) => {
-    const { view, actions, props, refocus } = useGantt()
-    const { labels, columns, selection, can } = view
+export const TaskRow = ({ row, last, dragging, dropInside }: Props) => {
+    const { view, actions, columns, refocus } = useGantt()
+    const { labels, selection, can } = view
     const { editing } = view.state
     const { task, depth, childIds, parentId } = row.node
     const hasChildren = childIds.length > 0
@@ -30,7 +42,7 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
     const below = firstChildId
         ? { targetId: firstChildId, position: "before" as const }
         : { targetId: task.id, position: "after" as const }
-    const hasMenu = !props.readOnly || props.menuItems !== undefined
+    const hasMenu = hasTaskMenu(view, task)
 
     const renderContent = (column: ResolvedColumn): ReactNode => {
         const text = column.value?.(context) ?? ""
@@ -41,14 +53,17 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
                     initial={String(text)}
                     onSubmit={actions.submitEditing}
                     onCancel={actions.cancelEditing}
-                    onError={actions.notify}
                     onDone={refocus}
+                    onNext={() => actions.addTask({ targetId: task.id, position: "after" })}
                 />
             )
         }
         if (column.render) return column.render(context)
         return (
-            <span className="vox-gantt-cell-text" title={String(text) || undefined}>
+            <span
+                className="vox-gantt-cell-text"
+                title={column.title?.(context) ?? (String(text) || undefined)}
+            >
                 {text}
             </span>
         )
@@ -91,13 +106,14 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
             className={`vox-gantt-row ${task.className ?? ""}`.trimEnd()}
             role="row"
             aria-level={depth + 1}
-            aria-rowindex={row.index + 1}
+            aria-rowindex={row.index + 2}
             aria-expanded={hasChildren ? !collapsed : undefined}
             aria-selected={selection?.type === "task" && selection.id === task.id}
             style={{ top: row.top, height: row.height }}
             data-vox-task={task.id}
             data-depth={depth}
             data-parent={hasChildren || undefined}
+            data-last={last || undefined}
             data-dragging={dragging || undefined}
             data-drop-inside={dropInside || undefined}
         >
@@ -106,9 +122,10 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
                     key={column.id}
                     className="vox-gantt-cell"
                     role="gridcell"
+                    aria-colindex={i + 1}
                     data-vox-column={column.id}
                     data-align={column.align}
-                    style={{ flex: columnFlex(column, i) }}
+                    style={columnStyle(column, i)}
                 >
                     {i === 0 && lead}
                     {renderContent(column)}
@@ -133,7 +150,7 @@ export const TaskRow = ({ row, dragging, dropInside }: Props) => {
                     className="vox-gantt-insert"
                     icon="plus"
                     tabIndex={-1}
-                    label={labels.insertBelow}
+                    label={labels.insertHere}
                     onClick={() => actions.addTask(below)}
                 />
             )}

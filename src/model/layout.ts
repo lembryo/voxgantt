@@ -1,4 +1,5 @@
 import type { BarIndex, PlacedBar } from "./bars"
+import type { Side } from "./links"
 import type { DayRange, Timeline } from "./timeline"
 import type { TaskNode } from "./tree"
 
@@ -84,6 +85,32 @@ export const rangeRect = (
         clippedStart: range.start < timeline.start,
         clippedEnd: range.end > timeline.end,
     }
+}
+
+/** 矢印を引き出す点の大きさ(px)。バーの外側に付く。 */
+const DOT_SIZE = 16
+
+/**
+ * 同じ段の隣のバーが近く、矢印を引き出す点が重なる端。
+ * placed は開始日の順。結果はバーの id から引く。
+ */
+export const crowdedSides = (
+    items: { placed: PlacedBar; rect: Rect | null }[],
+): Map<string, Side[]> => {
+    const crowded = new Map<string, Side[]>()
+    const add = (id: string, side: Side) => crowded.set(id, [...(crowded.get(id) ?? []), side])
+    const last = new Map<number, { id: string; right: number }>()
+    for (const { placed, rect } of items) {
+        if (!rect) continue
+        const { id } = placed.bar
+        const before = last.get(placed.lane)
+        if (before && rect.x - before.right < DOT_SIZE) {
+            add(before.id, "end")
+            add(id, "start")
+        }
+        last.set(placed.lane, { id, right: rect.x + rect.width })
+    }
+    return crowded
 }
 
 /** 置いてあるバーの位置。行が画面に出ていなければ null。 */

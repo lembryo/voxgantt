@@ -173,6 +173,11 @@ export const deleteTask = (data: GanttData, tree: TaskTree, id: string): GanttDa
     return { ...next, tasks: data.tasks.filter((task) => !gone.has(task.id)) }
 }
 
+/** 中の配列がどれも同じか。アプリが包みだけを作り直しても、同じデータとみなすために使う。 */
+export const sameData = (a: GanttData, b: GanttData): boolean =>
+    a === b ||
+    (a.tasks === b.tasks && a.bars === b.bars && a.links === b.links && a.events === b.events)
+
 export const removeById = <T extends Entity>(list: T[], id: string): T[] =>
     list.some((item) => item.id === id) ? list.filter((item) => item.id !== id) : list
 

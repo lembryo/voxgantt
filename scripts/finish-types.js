@@ -17,4 +17,4 @@ for (const file of globSync("dist/**/*.d.ts")) {
     const common = next.replace(/((?:from |import\()"\.{1,2}\/[^"]+)\.js"/g, '$1.cjs"')
     writeFileSync(file.replace(/\.d\.ts$/, ".d.cts"), common)
 }
-writeFileSync("dist/voxgantt.css.d.ts", "export {}\n")
+for (const ext of ["ts", "cts"]) writeFileSync(`dist/voxgantt.css.d.${ext}`, "export {}\n")

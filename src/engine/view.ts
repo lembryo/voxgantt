@@ -1,9 +1,10 @@
 import { resolveLabels } from "../labels"
 import { indexBars, readRange, taskRanges, type BarIndex, type TaskRange } from "../model/bars"
 import { formatDay, monthStart, parseDay, toDateString, weekdayOf } from "../model/dates"
-import { createFormatter, type DateFormatter } from "../model/format"
+import { createFormatter, resolveLocale, type DateFormatter } from "../model/format"
 import { layoutRows, type RowLayout } from "../model/layout"
 import { DEFAULT_LINK_TYPES } from "../model/links"
+import { sameData } from "../model/operations"
 import { buildTimeline, type DayRange, type Snap, type Timeline } from "../model/timeline"
 import { ancestorIds, buildTree, visibleNodes, type TaskNode, type TaskTree } from "../model/tree"
 import type {
@@ -15,6 +16,7 @@ import type {
     GanttGuide,
     GanttHoliday,
     GanttLabels,
+    GanttLink,
     GanttLinkType,
     GanttOptions,
     GanttScale,
@@ -41,6 +43,8 @@ export type GanttView = OwnValues & {
     layout: RowLayout
     collapsed: ReadonlySet<string>
     columns: ResolvedColumn[]
+    /** 使える形に直した言語名。 */
+    locale: string
     labels: GanttLabels
     format: DateFormatter
     today: number
@@ -104,16 +108,17 @@ const visibleSelection = (
     return row === undefined ? null : { type: "task", id: row }
 }
 
-/** データが占める期間。何も無ければ null。 */
+/** データが占める期間。何も無ければ null。limit を渡すと、そこからはみ出すデータは数えない。 */
 const dataRange = (
     bars: BarIndex,
     events: GanttData["events"] = [],
     guides: GanttGuide[],
+    limit: DayRange = { start: -Infinity, end: Infinity },
 ): DayRange | null => {
     let start = Infinity
     let end = -Infinity
     const cover = (range: DayRange | null) => {
-        if (!range) return
+        if (!range || range.start < limit.start || range.end > limit.end) return
         start = Math.min(start, range.start)
         end = Math.max(end, range.end)
     }
@@ -123,10 +128,32 @@ const dataRange = (
     return start <= end ? { start, end } : null
 }
 
+/** 自動で決める期間の長さの上限（日数）。 */
+const MAX_AUTO_DAYS = 36_500
+
+/**
+ * 自動で決める期間のもと。
+ * 長すぎるときは年の打ち間違いとみなし、今日から前後 50 年に収まるデータだけで決める。
+ * 1 件の誤りで、ほかのデータが見えなくなるのを防ぐため。
+ */
+const autoRange = (
+    bars: BarIndex,
+    events: GanttData["events"],
+    guides: GanttGuide[],
+    today: number,
+): DayRange | null => {
+    const all = dataRange(bars, events, guides)
+    if (!all || all.end - all.start <= MAX_AUTO_DAYS) return all
+    const half = MAX_AUTO_DAYS / 2
+    return dataRange(bars, events, guides, { start: today - half, end: today + half }) ?? all
+}
+
 const groupGuides = (guides: GanttGuide[]): Map<string, GanttGuide[]> => {
     const groups = new Map<string, GanttGuide[]>()
     for (const guide of guides) {
-        groups.set(guide.taskId, [...(groups.get(guide.taskId) ?? []), guide])
+        const group = groups.get(guide.taskId)
+        if (group) group.push(guide)
+        else groups.set(guide.taskId, [guide])
     }
     return groups
 }
@@ -152,11 +179,12 @@ export const createViewBuilder = () => {
     const makeTree = memoLast(buildTree)
     const makeBars = memoLast(indexBars)
     const makeRanges = memoLast(taskRanges)
-    const makeExtent = memoLast(dataRange)
+    const makeExtent = memoLast(autoRange)
     const makeGuides = memoLast(groupGuides)
     const makeHolidays = memoLast(holidayNames)
     const makeCollapsed = memoLast((ids: string[]) => new Set(ids))
     const makeVisible = memoLast(visibleNodes)
+    const makeLocale = memoLast(resolveLocale)
     const makeLabels = memoLast(resolveLabels)
     const makeFormat = memoLast(createFormatter)
     const makeColumns = memoLast(resolveColumns)
@@ -190,7 +218,7 @@ export const createViewBuilder = () => {
         const scale = options.scale ?? state.scale
         const showBars = options.showBars ?? state.showBars
         const collapsedIds = options.collapsedIds ?? state.collapsedIds
-        const locale = options.locale ?? "en"
+        const locale = makeLocale(options.locale)
         const guides = options.guides ?? NONE
 
         const tree = makeTree(data.tasks)
@@ -203,7 +231,7 @@ export const createViewBuilder = () => {
 
         // 期間を渡されなければ、データの前後を月の区切りまで広げ、さらに 1 か月の余裕を持たせる。
         // 端のバーも、ドラッグで外側へ動かせるようにするため。
-        const extent = makeExtent(bars, data.events, guides)
+        const extent = makeExtent(bars, data.events, guides, today)
         const start = parseDay(options.startDate) ?? monthStart(extent?.start ?? today, -1)
         const end =
             parseDay(options.endDate) ?? monthStart(Math.max(start, extent?.end ?? today), 2) - 1
@@ -234,7 +262,7 @@ export const createViewBuilder = () => {
 
         const can = createCan(options)
         const { entries, canRedo } = state.history
-        const position = entries.lastIndexOf(data)
+        const position = entries.findLastIndex((entry) => sameData(entry, data))
 
         return {
             options,
@@ -253,6 +281,7 @@ export const createViewBuilder = () => {
             layout,
             collapsed,
             columns: makeColumns(options.columns, labels, format),
+            locale,
             labels,
             format,
             today,
@@ -297,6 +326,12 @@ export const createViewBuilder = () => {
 
 export const taskOf = (view: GanttView, id: string | undefined): GanttTask | undefined =>
     id === undefined ? undefined : view.tree.byId.get(id)?.task
+
+/** 矢印の操作を許すか決めるときの対象。出発側のバーと、その行を付ける。 */
+export const linkTarget = (view: GanttView, link: GanttLink): GanttFeatureTarget => {
+    const bar = view.bars.byId.get(link.from)?.bar
+    return { link, bar, task: taskOf(view, bar?.taskId) }
+}
 
 /** その行やバーだけを編集禁止にしているか。全体が閲覧だけのときは、印を付けるまでもないので false。 */
 export const isLocked = (view: GanttView, task?: GanttTask, bar?: GanttBar): boolean =>

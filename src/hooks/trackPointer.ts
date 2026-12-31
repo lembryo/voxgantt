@@ -56,6 +56,7 @@ export const trackPointer = (start: ReactPointerEvent, options: TrackOptions): v
 
     const finish = (cancelled: boolean) => {
         cancelAnimationFrame(frame)
+        window.removeEventListener("scroll", onScroll, true)
         window.removeEventListener("pointermove", onMove)
         window.removeEventListener("pointerup", onUp)
         window.removeEventListener("pointercancel", onCancel)
@@ -74,6 +75,10 @@ export const trackPointer = (start: ReactPointerEvent, options: TrackOptions): v
         }
         options.onMove(x, y)
     }
+    // ホイールなどで中身が動くと、同じ位置でも別の場所を指すことになるので、求め直す。
+    const onScroll = () => {
+        if (moved) options.onMove(x, y)
+    }
     const onUp = (e: PointerEvent) => {
         if (e.pointerId === pointerId) finish(false)
     }
@@ -87,6 +92,7 @@ export const trackPointer = (start: ReactPointerEvent, options: TrackOptions): v
         finish(true)
     }
 
+    window.addEventListener("scroll", onScroll, true)
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", onUp)
     window.addEventListener("pointercancel", onCancel)

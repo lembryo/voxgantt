@@ -2,6 +2,73 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.4.0
+
+### Added
+
+- <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a row below, also while naming a row
+- The menu of a link changes its type, reported as `link.update`
+- `features` functions also receive `link` and `event`. When pasting, `barCopy` receives the copied bar and the row it goes to
+- <kbd>Esc</kbd> returns to select mode when nothing is selected
+- Bars open their editor on double-click in every mode
+- Undo keys work right after pressing a toolbar button
+- Dragging a narrow bar shows its dates above it. Dates in the table show the year in a tooltip
+- Screen readers get the names of colors and the table header
+- Labels: `insertHere`, `barsHidden`, `changeLinkType`, `linkFS`, `linkSS`, `linkFF`, `linkSF`, and `colorBlue`, `colorGreen`, `colorYellow`, `colorRed`, `colorPurple`, `colorOrange`, `colorTeal`, `colorGray`
+
+### Changed
+
+- Firefox 125 or later is required. 0.3.0 already needed it, but the documentation said 120
+- <kbd>Esc</kbd> while naming a row just added removes that row. Adding and naming are undone in one step
+- In the bar editor, moving the start past the end moves the end too
+- Green, red and teal in `DEFAULT_COLORS` are darker, and text on orange is dark, so that text is easier to read
+- Table columns that do not fit are hidden instead of being cut off
+- Scrolling past the top or bottom of the chart scrolls the page
+- A row cannot be deleted if `features.barDelete` refuses one of its bars
+- “⋮” appears only on rows whose menu may have items
+- When several bars have the same `id`, only the first is drawn
+- When the data spans more than 100 years, the automatic period leaves out dates more than 50 years from today
+- Undo still works when `data` is a new object holding the same arrays
+
+### Fixed
+
+Bars and links
+
+- The dots of neighboring bars covered their edges
+- Scrolling during a drag put the bar in the wrong place
+- A bar could be resized from a side that continues outside the period
+- Bars could be added while bars were hidden, or on top of the last bar of the row
+- Right-clicking the delete button of a selected link opened another menu
+
+Reasons and notices
+
+- No reason was given for dragging something read-only, or for placing something outside the period
+- The reason for refusing a name disappeared when clicking elsewhere
+- `onNotice` was called twice for a reason from `onBeforeChange`
+- `onCollapsedChange` was called when nothing changed
+
+Editing
+
+- The editors could save after editing had been turned off, or move a bar to a read-only row
+- An `onBeforeChange` that returned something other than data, such as a promise, broke the chart. It now cancels the change
+- Undo reached back 99 steps instead of 100
+
+Display
+
+- The initial date was ignored when the chart was created in a hidden element
+- The table could not be resized while text on the page was selected, such as after double-clicking the empty area below the rows
+- Full screen did not fill the window inside an element with `transform`
+- The menu opened from the keyboard was misplaced when the selected item was off screen
+- <kbd>Alt</kbd>+<kbd>←</kbd> with nothing selected left the page
+- Events in the same column were not in date order
+- A `locale` such as `"ja_JP"` caused an error
+
+Packaging
+
+- Standalone build: methods called one after another saw old data, and `setOptions` after `destroy` caused an error
+- Menu items did not work inside a shadow root
+- The types of `styles.css` failed in CommonJS with `module: "node16"`
+
 ## 0.3.0
 
 ### Added

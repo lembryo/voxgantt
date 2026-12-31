@@ -10,6 +10,8 @@ export type Viewport = {
     bottom: number
     /** スクロール枠の幅。 */
     width: number
+    /** 枠が非表示か。見えたときに描き直すために持つ。 */
+    hidden: boolean
 }
 
 const STEP = 120
@@ -31,6 +33,7 @@ const measure = (el: HTMLElement | null): Viewport => {
         top: top - MARGIN,
         bottom: top + height + STEP + MARGIN,
         width,
+        hidden: el?.clientWidth === 0,
     }
 }
 
@@ -39,7 +42,8 @@ const same = (a: Viewport, b: Viewport) =>
     a.right === b.right &&
     a.top === b.top &&
     a.bottom === b.bottom &&
-    a.width === b.width
+    a.width === b.width &&
+    a.hidden === b.hidden
 
 export const useViewport = (ref: RefObject<HTMLElement | null>): Viewport => {
     const [viewport, setViewport] = useState(() => measure(null))

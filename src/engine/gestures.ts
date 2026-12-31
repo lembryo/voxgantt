@@ -74,7 +74,7 @@ export const beginGesture = (view: GanttView, grip: Grip, origin: Point): Gestur
     const source = grip.barId === undefined ? undefined : bars.byId.get(grip.barId)
     if (!source) {
         const row = layout.at(origin.y)
-        if (!row || mode !== "select") return null
+        if (!row || mode !== "select" || !view.showBars) return null
         const { task } = row.node
         return can("barCreate", { task }) ? { type: "create", task, row } : null
     }
@@ -93,6 +93,25 @@ export const beginGesture = (view: GanttView, grip: Grip, origin: Point): Gestur
         return { type: "resize", source, row, side: grip.edge }
     }
     return can("barMove", target) ? { type: "move", source, row, copy: false } : null
+}
+
+/** ドラッグを始められなかった理由を伝える。操作の種類ごとに止めているときは、何も言わない。 */
+export const explainRefusal = (
+    view: GanttView,
+    actions: GanttActions,
+    grip: Grip,
+    origin: Point,
+): void => {
+    if (view.mode !== "select") return
+    if (grip.barId !== undefined) {
+        const bar = view.bars.byId.get(grip.barId)?.bar
+        if (!grip.dot && !grip.copyKey) actions.explainLock(taskOf(view, bar?.taskId), bar)
+        return
+    }
+    const task = view.layout.at(origin.y)?.node.task
+    if (!task) return
+    if (!view.can("barCreate", { task })) actions.explainLock(task)
+    else if (!view.showBars) actions.notify(view.labels.barsHidden)
 }
 
 /** 端から出ても、いちばん近い行を指す。 */
@@ -152,7 +171,7 @@ export const previewGesture = (
     const row = (free && rowNear(view, point.y)) || gesture.row
     const { id, readOnly } = row.node.task
     const blocked =
-        (copy ? !actions.canPaste(id) : Boolean(readOnly)) ||
+        (copy ? !actions.canPaste(id, source.bar) : Boolean(readOnly)) ||
         actions.overlapError(id, range, copy ? undefined : source.bar.id) !== null
     return { type: "place", source, copy, range, row, blocked }
 }

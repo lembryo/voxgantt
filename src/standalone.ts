@@ -29,6 +29,7 @@ export const createGantt = (
     const ref = createRef<VoxGanttHandle>()
     let options = initial
     let data: GanttData = initial.data ?? { tasks: [], bars: [] }
+    let destroyed = false
 
     const element = () =>
         createElement(VoxGantt, {
@@ -37,12 +38,15 @@ export const createGantt = (
             data,
             onChange: (next, change) => {
                 data = next
-                root.render(element())
+                render()
                 options.onChange?.(next, change)
             },
         })
-    // 戻り値のメソッドをすぐに呼べるよう、最初だけは描き終わるまで待つ。
-    flushSync(() => root.render(element()))
+    // 戻り値のメソッドを続けて呼んでも新しいデータを見られるよう、描き終わるまで待つ。
+    const render = () => {
+        if (!destroyed) flushSync(() => root.render(element()))
+    }
+    render()
 
     return {
         ...(ref.current as VoxGanttHandle),
@@ -50,8 +54,11 @@ export const createGantt = (
         setOptions: (next) => {
             options = { ...options, ...next }
             if (next.data) data = next.data
-            root.render(element())
+            render()
         },
-        destroy: () => root.unmount(),
+        destroy: () => {
+            destroyed = true
+            root.unmount()
+        },
     }
 }

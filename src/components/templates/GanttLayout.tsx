@@ -1,6 +1,8 @@
 import {
     useCallback,
+    useId,
     useImperativeHandle,
+    useLayoutEffect,
     useRef,
     useState,
     type CSSProperties,
@@ -8,6 +10,8 @@ import {
     type MouseEvent,
     type PointerEvent,
 } from "react"
+import { flushSync } from "react-dom"
+import { fitColumns } from "../../engine/columns"
 import type { GanttEngine } from "../../engine/engine"
 import { handleKey } from "../../engine/keyboard"
 import { taskOf, type GanttView } from "../../engine/view"
@@ -16,6 +20,8 @@ import { GanttContext } from "../../hooks/useGantt"
 import { useScrollPosition } from "../../hooks/useScrollPosition"
 import { useViewport } from "../../hooks/useViewport"
 import { parseDay } from "../../model/dates"
+import { barRect } from "../../model/layout"
+import { clamp } from "../../model/timeline"
 import type { VoxGanttHandle, VoxGanttProps } from "../../types"
 import { Overlays } from "../organisms/Overlays"
 import { StatusBar } from "../organisms/StatusBar"
@@ -31,11 +37,19 @@ const MIN_TABLE_WIDTH = 100
 /** 狭い画面でも日程が見えるよう、表の幅をここまでに抑える。 */
 const MAX_TABLE_RATIO = 0.6
 
+const EDITABLE = "input, select, textarea, [contenteditable]"
+
+/** 元に戻す・やり直すのキーか。 */
+const isHistoryKey = (e: KeyboardEvent): boolean =>
+    (e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)
+
 /** 部品の配置と、スクロール・フォーカス・キーの受け取り。 */
 export const GanttLayout = ({ engine, view, props }: Props) => {
     const { actions, view: getView } = engine
     const { timeline, layout, labels, columns } = view
     const { fullscreen } = view.state
+    const rootRef = useRef<HTMLDivElement>(null)
+    const headRowId = useId()
     const scrollerRef = useRef<HTMLDivElement>(null)
     const headRef = useRef<HTMLDivElement>(null)
     const viewport = useViewport(scrollerRef)
@@ -43,8 +57,8 @@ export const GanttLayout = ({ engine, view, props }: Props) => {
     // --- 表の幅 ---
     const [resized, setResized] = useState<number | null>(null)
     const natural = props.tableWidth ?? columns.reduce((sum, column) => sum + column.width, 0)
-    const fit = (width: number) =>
-        Math.round(Math.max(MIN_TABLE_WIDTH, Math.min(width, viewport.width * MAX_TABLE_RATIO)))
+    const maxTableWidth = Math.max(MIN_TABLE_WIDTH, Math.round(viewport.width * MAX_TABLE_RATIO))
+    const fit = (width: number) => Math.round(clamp(width, MIN_TABLE_WIDTH, maxTableWidth))
     const tableWidth = fit(resized ?? natural)
 
     const onSplitterDown = (e: PointerEvent) => {
@@ -67,6 +81,14 @@ export const GanttLayout = ({ engine, view, props }: Props) => {
     // --- スクロールとフォーカス ---
     const onScroll = useScrollPosition(view, scrollerRef, headRef, tableWidth)
     const refocus = useCallback(() => scrollerRef.current?.focus({ preventScroll: true }), [])
+    const refocusQuietly = useCallback(() => {
+        // focusVisible は、対応するブラウザだけで効く。
+        const quiet: FocusOptions & { focusVisible?: boolean } = {
+            preventScroll: true,
+            focusVisible: false,
+        }
+        scrollerRef.current?.focus(quiet)
+    }, [])
 
     /** 行の中の小さなボタンにフォーカスを取られず、キー操作を続けられるようにする。 */
     const onMouseDown = (e: MouseEvent) => {
@@ -76,24 +98,59 @@ export const GanttLayout = ({ engine, view, props }: Props) => {
         const button = e.target.closest("button")
         if (button && button.tabIndex >= 0) return
         e.preventDefault()
-        // マウスで触れたときは、フォーカスの枠を出さない（対応するブラウザだけ）。
-        const quiet: FocusOptions & { focusVisible?: boolean } = {
-            preventScroll: true,
-            focusVisible: false,
-        }
-        scrollerRef.current?.focus(quiet)
+        refocusQuietly()
     }
 
+    // --- 全画面 ---
+    // transform などを持つ祖先があると、fixed は画面ではなくその祖先に合わせて広がる。
+    // そのときだけ最前面の層に移す。いつも移すと、ホストが重ねて出す部品まで隠してしまう。
+    useLayoutEffect(() => {
+        const el = rootRef.current
+        if (!fullscreen || !el) return
+        const { clientWidth, clientHeight } = document.documentElement
+        const box = el.getBoundingClientRect()
+        const gaps = [box.left, box.top, box.width - clientWidth, box.height - clientHeight]
+        if (gaps.every((gap) => Math.abs(gap) < 2)) return
+        el.setAttribute("popover", "manual")
+        el.showPopover()
+        return () => el.removeAttribute("popover")
+    }, [fullscreen])
+
     // --- キー ---
+    /** 選んでいるものの左下。要素は、画面の外にあると描かれていないので、計算で求める。 */
+    const selectionCorner = (el: HTMLElement): { x: number; y: number } => {
+        const { selection, bars } = view
+        const box = el.getBoundingClientRect()
+        const origin = {
+            x: box.left + tableWidth - el.scrollLeft,
+            y: box.top + (headRef.current?.offsetHeight ?? 0) - el.scrollTop,
+        }
+        let x = box.left
+        let y = origin.y
+        if (selection?.type === "link") {
+            const line = el.querySelector(`[data-vox-link="${CSS.escape(selection.id)}"]`)
+            const { left, bottom } = line?.getBoundingClientRect() ?? { left: x, bottom: y }
+            x = left
+            y = bottom
+        } else if (selection) {
+            const placed = selection.type === "bar" ? bars.byId.get(selection.id) : undefined
+            const row = layout.find(placed ? placed.bar.taskId : selection.id)
+            const rect = placed && barRect(timeline, layout, placed)
+            if (rect) x = origin.x + rect.x
+            if (rect) y += rect.y + rect.height
+            else if (row) y += row.top + row.height
+        }
+        return { x: clamp(x, box.left, box.right) + 24, y: clamp(y, box.top, box.bottom) }
+    }
+
     const openSelectionMenu = () => {
         const { selection, bars, data } = view
-        if (!selection) return
+        const el = scrollerRef.current
+        if (!selection || !el) return
         const { type, id } = selection
-        const box = scrollerRef.current
-            ?.querySelector(`[data-vox-${type}="${CSS.escape(id)}"]`)
-            ?.getBoundingClientRect()
-        const x = (box?.left ?? 0) + 24
-        const y = box?.bottom ?? 0
+        // 画面の外にあれば、先に見える位置へ出す。
+        if (type !== "link") flushSync(() => actions.reveal({ type, id }))
+        const { x, y } = selectionCorner(el)
         const bar = type === "bar" ? bars.byId.get(id)?.bar : undefined
         const link = type === "link" ? data.links?.find((item) => item.id === id) : undefined
         const task = taskOf(view, bar ? bar.taskId : id)
@@ -104,7 +161,10 @@ export const GanttLayout = ({ engine, view, props }: Props) => {
 
     const onKeyDown = (e: KeyboardEvent) => {
         // 入力欄やボタンの上のキーは、その部品のもの。
-        if (e.target === scrollerRef.current) {
+        // ただし「元に戻す」は、ツールバーにフォーカスがあっても効くようにする。
+        const own = e.target === scrollerRef.current
+        const editable = e.target instanceof Element && e.target.closest(EDITABLE) !== null
+        if (own || (isHistoryKey(e) && !editable)) {
             props.onKeyDown?.(e)
             if (e.defaultPrevented) return
             const menuKey = e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)
@@ -128,7 +188,7 @@ export const GanttLayout = ({ engine, view, props }: Props) => {
                 const day = parseDay(date)
                 if (day !== null) actions.reveal({ type: "date", day })
             },
-            scrollToToday: () => actions.reveal({ type: "date", day: getView().today }),
+            scrollToToday: actions.showToday,
             scrollToTask: (id) => actions.reveal({ type: "task", id }),
             scrollToBar: (id) => actions.reveal({ type: "bar", id }),
             select: actions.select,
@@ -151,14 +211,18 @@ export const GanttLayout = ({ engine, view, props }: Props) => {
                 headRef,
                 viewport,
                 tableWidth,
+                columns: fitColumns(columns, tableWidth),
+                headRowId,
                 refocus,
+                refocusQuietly,
             }}
         >
             <div
+                ref={rootRef}
                 className={className.filter(Boolean).join(" ")}
                 style={props.style}
                 data-vox-theme={props.theme ?? "system"}
-                lang={props.locale ?? "en"}
+                lang={view.locale}
                 onKeyDown={onKeyDown}
             >
                 <Toolbar />
@@ -200,8 +264,11 @@ export const GanttLayout = ({ engine, view, props }: Props) => {
                         aria-label={labels.splitter}
                         aria-valuenow={tableWidth}
                         aria-valuemin={MIN_TABLE_WIDTH}
+                        aria-valuemax={maxTableWidth}
                         tabIndex={0}
                         onPointerDown={onSplitterDown}
+                        // 画面の文字が選ばれていると、ブラウザがその文字のドラッグを始め、幅を変えられなくなる。
+                        onDragStart={(e) => e.preventDefault()}
                         onKeyDown={onSplitterKey}
                         onDoubleClick={() => setResized(null)}
                     />

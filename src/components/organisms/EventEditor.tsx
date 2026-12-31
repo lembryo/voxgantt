@@ -43,7 +43,7 @@ export const EventEditor = ({ event, isNew, onSave, onDelete, onClose }: EventEd
             </Field>
             <ColorPicker
                 label={labels.fieldColor}
-                defaultLabel={labels.defaultColor}
+                labels={labels}
                 colors={props.colors ?? DEFAULT_COLORS}
                 value={draft.color}
                 onChange={(color) => change({ color })}

@@ -25,6 +25,7 @@
                     <li><a href="#replace">画面を差し替える</a></li>
                     <li><a href="#handle">外から動かす</a></li>
                     <li><a href="#vanilla">React を使わない</a></li>
+                    <li><a href="#functions">日付などの関数</a></li>
                     <li><a href="#keys">マウスとキーの操作</a></li>
                     <li><a href="#props">props の一覧</a></li>
                 </ul>
@@ -40,6 +41,7 @@
 
                 <h2 id="start">はじめ方</h2>
                 <pre><code>npm install @lembryo/voxgantt</code></pre>
+                <p>React 19 以上が必要です。ブラウザは、Chrome 123、Edge 123、Firefox 125、Safari 17.5 以上に対応します。</p>
                 <pre><code>import { useState } from "react"
 import { VoxGantt, type GanttData } from "@lembryo/voxgantt"
 import "@lembryo/voxgantt/styles.css"
@@ -62,8 +64,9 @@ export const App = () =&gt; {
 }</code></pre>
                 <p class="note">高さは親要素に合わせます。<strong>親に高さを付けてください。</strong></p>
                 <p>
-                    <code>onChange</code> で受け取った値を <code>data</code> に戻さないと、画面は変わりません。状態を持ちたくないときは、<code>data</code> の代わりに <code>defaultData</code> を渡します。
+                    <code>onChange</code> で受け取った値は、<strong>すぐに <code>data</code> へ戻してください。</strong>戻すまで画面は変わりません。サーバーの返事を待つと、その間の操作が古いデータをもとにしてしまいます。
                 </p>
+                <p>状態を持ちたくないときは、<code>data</code> の代わりに <code>defaultData</code> を渡します。</p>
 
                 <h2 id="data">データの形</h2>
                 <p>データは 4 つの配列です。日付はすべて <code>"YYYY-MM-DD"</code> の文字列で、終了日も期間に含みます。</p>
@@ -85,6 +88,7 @@ export const App = () =&gt; {
                     <li><code>variant</code> は <code>"solid"</code>（塗り）か <code>"dashed"</code>（破線の枠）です。</li>
                     <li><code>milestone: true</code> にすると、<code>start</code> の日にひし形を出します。</li>
                     <li>矢印の <code>type</code> は、つなぐ端を表します。F は終わり、S は始まりです。<code>"FS"</code>（既定。終わったら始まる）、<code>"SS"</code>、<code>"FF"</code>、<code>"SF"</code> から選びます。</li>
+                    <li><code>id</code> は、配列ごとに重ならないようにしてください。同じ <code>id</code> の行は、1 つを消すとすべて消えます。同じ <code>id</code> のバーは、先の 1 本だけを出します。</li>
                     <li><code>data</code> には、アプリの都合で持たせたい値を自由に入れられます。</li>
                 </ul>
                 <h3>目安の枠</h3>
@@ -96,7 +100,7 @@ export const App = () =&gt; {
     guides={[
         {
             taskId: "ui",
-            start: startFromDuration("2026-05-20", 10, isDayOff), // 休みを除いて 10 日前から
+            start: startFromDuration("2026-05-20", 10, isDayOff), // 休みを除いた 10 日間が、5/20 に終わる
             end: "2026-05-20",
             label: "10人日",
         },
@@ -111,7 +115,7 @@ export const App = () =&gt; {
                     <table>
                         <thead><tr><th><code>change</code> の項目</th><th>内容</th></tr></thead>
                         <tbody>
-                            <tr><td><code>type</code></td><td><code>task.add</code> <code>task.update</code> <code>task.move</code> <code>task.duplicate</code> <code>task.delete</code> <code>bar.add</code> <code>bar.update</code> <code>bar.delete</code> <code>link.add</code> <code>link.delete</code> <code>event.add</code> <code>event.update</code> <code>event.delete</code> <code>undo</code> <code>redo</code></td></tr>
+                            <tr><td><code>type</code></td><td><code>task.add</code> <code>task.update</code> <code>task.move</code> <code>task.duplicate</code> <code>task.delete</code> <code>bar.add</code> <code>bar.update</code> <code>bar.delete</code> <code>link.add</code> <code>link.update</code> <code>link.delete</code> <code>event.add</code> <code>event.update</code> <code>event.delete</code> <code>undo</code> <code>redo</code></td></tr>
                             <tr><td><code>id</code></td><td>対象の id。<code>undo</code> と <code>redo</code> には無い</td></tr>
                             <tr><td><code>previous</code></td><td>変更前のデータ</td></tr>
                             <tr><td><code>diff</code></td><td>変わった分だけ。<code>previous</code> と <code>next</code> の差</td></tr>
@@ -121,14 +125,18 @@ export const App = () =&gt; {
                 <h3>変わった分だけ保存する</h3>
                 <pre><code>onChange={(next, change) =&gt; {
     setData(next)
-    fetch("/api/plan", { method: "POST", body: JSON.stringify(change.diff) })
+    fetch("/api/plan", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(change.diff),
+    })
 }}</code></pre>
                 <p><code>diff</code> には <code>tasks</code> <code>bars</code> <code>links</code> <code>events</code> があり、それぞれ <code>added</code> <code>updated</code> <code>removed</code> の配列を持ちます。</p>
                 <p>行の並びが変わったときは、<code>diff.tasks.order</code> にすべての行の id が順に入ります。並びを送らなくてよいときは <code>null</code> です。</p>
                 <p>操作のたびではなく、まとめて保存するなら <code>diffGanttData(保存済みのデータ, いまのデータ)</code> を使います。</p>
                 <h3>反映する前に確かめる</h3>
                 <p>
-                    <code>onBeforeChange</code> で、変更を断ったり、差し替えたりできます。元に戻す・やり直すでは呼ばれません。
+                    <code>onBeforeChange</code> で、変更を断ったり、差し替えたりできます。元に戻す・やり直すでは呼ばれません。返事を待つ処理（<code>async</code> 関数）は使えません。
                 </p>
                 <div class="table">
                     <table>
@@ -150,6 +158,10 @@ export const App = () =&gt; {
                 <p>
                     <code>data</code> を差し替えるだけです。ただし <code>onChange</code> 以外で中身を変えると、元に戻す履歴は使えなくなります。古い状態で上書きしないためです。
                 </p>
+                <p>
+                    <code>onChange</code> で受け取った配列は、作り直さずに渡してください。サーバーから読み直した配列などを渡すと、中身が同じでも履歴が途切れます。
+                </p>
+                <p>元に戻せるのは 100 回までです。行を足して名前を付けるまでは、1 回で戻ります。</p>
 
                 <h2 id="time">期間と目盛り</h2>
                 <pre><code>&lt;VoxGantt
@@ -162,9 +174,10 @@ export const App = () =&gt; {
 /&gt;</code></pre>
                 <ul>
                     <li><code>startDate</code> と <code>endDate</code> を省くと、データから決まります。最初の月の前の月の 1 日から、最後の日の翌月末までです。</li>
+                    <li>省いたとき、データが 100 年を超えて広がっていれば、今日から 50 年より離れた日付を除いて決めます。年の打ち間違いで、ほかのデータが見えなくなるのを防ぐためです。</li>
                     <li>月表示は 1 か月を 4 列（1・8・15・22 日から）に分けます。<code>columnsPerMonth</code> で 1 列か 2 列にできます。</li>
                     <li>週表示は <code>columnsPerWeek={2}</code> で、1 週間を前半 3 日と後半 4 日に分けられます。</li>
-                    <li>ドラッグの刻みは 1 日です。<code>snap="column"</code> で目盛りの列に合わせます。</li>
+                    <li>バーの移動と伸縮の刻みは 1 日です。<code>snap="column"</code> で目盛りの列に合わせます。ドラッグで作る新しいバーは、いつも列に合わせます。</li>
                     <li>祝日のデータは持っていません。<code>holidays</code> で渡してください。</li>
                 </ul>
 
@@ -187,6 +200,7 @@ export const App = () =&gt; {
     ]}
 /&gt;</code></pre>
                 <p><code>parse</code> が文字列を返すと、それを理由として入力を受け付けません。表示を変えるだけなら <code>render</code> を使います。</p>
+                <p>表の幅に入りきらない列は、右から順に隠れます。表と日程の境目を引くと、幅を変えられます。</p>
 
                 <h2 id="style">見た目を変える</h2>
                 <p>CSS の変数に値を入れます。<code>:root</code>、親の要素、<code>className</code> のどこに書いても効きます。</p>
@@ -208,7 +222,7 @@ export const App = () =&gt; {
                     </table>
                 </div>
                 <ul>
-                    <li><code>color</code> の無いバーの色は、<code>className</code> を付けて <code>--vox-bar-color</code>（背景）と <code>--vox-bar-text</code>（文字）で変えられます。</li>
+                    <li>バーの色を CSS で変えるには、バーに <code>className</code> を付けて <code>--vox-bar-color</code>（背景）と <code>--vox-bar-text</code>（文字）に値を入れます。バーか行に <code>color</code> があると、そちらが優先されます。</li>
                     <li><code>color</code> に <code>#rrggbb</code> か <code>#rgb</code> で色を渡すと、読みやすい文字の色を自動で選びます。ほかの書き方（<code>rgb()</code> や色の名前）では、文字の色は変わりません。</li>
                     <li>配色は <code>theme</code> で <code>"light"</code> <code>"dark"</code> <code>"system"</code>（既定）から選びます。</li>
                     <li>行・バー・矢印・イベントごとに <code>className</code> を付けられます。</li>
@@ -246,7 +260,27 @@ export const App = () =&gt; {
                     </table>
                 </div>
                 <p>ドラッグで別の行へ移す <code>barMoveRow</code> だけは、既定が <code>false</code> です。ほかはすべて <code>true</code> です。</p>
-                <p>関数にすると、対象ごとに決められます。新しく作るときなど、対象がまだ無い項目は <code>undefined</code> です。</p>
+                <ul>
+                    <li>矢印の種類を変えるのは <code>linkCreate</code>、イベントを足す・変える・消すのは <code>eventEdit</code> です。</li>
+                    <li><code>barMove</code> や <code>barResize</code> を止めても、編集画面では日付を変えられます。日付を変えさせないなら <code>barEdit</code> も止めます。</li>
+                    <li><code>taskDelete</code> を許していても、<code>barDelete</code> で消せないバーがある行は消せません。</li>
+                </ul>
+                <p>関数にすると、対象ごとに決められます。受け取る値は次のとおりです。</p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>操作</th><th>受け取る値</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>taskAdd</code></td><td><code>task</code> は足す先の親。最上位なら無い</td></tr>
+                            <tr><td>行のほかの操作、<code>barCreate</code></td><td><code>task</code></td></tr>
+                            <tr><td>バーのほかの操作</td><td><code>bar</code> と、その行の <code>task</code></td></tr>
+                            <tr><td><code>barCopy</code></td><td>同じ。貼るときの <code>task</code> は、貼る先の行</td></tr>
+                            <tr><td><code>linkCreate</code></td><td>出発側の <code>bar</code> と <code>task</code>。種類を変えるときは <code>link</code> もある</td></tr>
+                            <tr><td><code>linkDelete</code></td><td><code>link</code> と、出発側の <code>bar</code> <code>task</code></td></tr>
+                            <tr><td><code>eventEdit</code></td><td><code>event</code>。足すときは無い</td></tr>
+                            <tr><td><code>undo</code></td><td>無し</td></tr>
+                        </tbody>
+                    </table>
+                </div>
                 <pre><code>&lt;VoxGantt
     features={{ barMove: ({ bar }) =&gt; bar?.data?.owner === me }}
     canMoveTask={(task, parent) =&gt; (task.parentId ?? null) === (parent?.id ?? null)} // 同じ親の中だけ
@@ -255,7 +289,8 @@ export const App = () =&gt; {
                 <ul>
                     <li><code>allowOverlap={false}</code> で、同じ行の重なりを受け付けません。既定では、行を高くして段に分けます。</li>
                     <li>矢印は、つなぐと一周してしまうときと、同じ向きの矢印がもうあるときは引けません。</li>
-                    <li>受け付けなかった理由は、下端の状態表示と <code>onNotice</code> に出ます。</li>
+                    <li>受け付けなかった理由は、下端の状態表示と <code>onNotice</code> に出ます。編集画面で保存できない理由は、その画面の中に出ます。</li>
+                    <li><code>features</code> で止めた操作は、メニューなどに出ません。理由も出ません。</li>
                 </ul>
                 <p class="note">これらは画面の操作だけを止めます。守るべき規則は、サーバーでも確かめてください。</p>
 
@@ -313,7 +348,7 @@ export const App = () =&gt; {
                 </div>
 
                 <h2 id="vanilla">React を使わない</h2>
-                <p>React を含んだ版を使います。props と同じ名前の設定を渡せます。編集の結果は自動で画面に出ます。</p>
+                <p>React を含んだ版を使います。props と同じ名前の設定を渡せます（<code>ref</code> と <code>defaultData</code> は除く）。編集の結果は自動で画面に出ます。</p>
                 <pre><code>&lt;link rel="stylesheet" href="https://unpkg.com/@lembryo/voxgantt/dist/voxgantt.css" /&gt;
 &lt;div id="chart" style="height: 480px"&gt;&lt;/div&gt;
 &lt;script src="https://unpkg.com/@lembryo/voxgantt"&gt;&lt;/script&gt;
@@ -328,6 +363,24 @@ export const App = () =&gt; {
 &lt;/script&gt;</code></pre>
                 <p>バンドラーを使うなら <code>import { createGantt } from "@lembryo/voxgantt/standalone"</code> です。返り値では「外から動かす」の関数も使えます。</p>
                 <p>列の <code>render</code> や部品の差し替えには、同じ所から取り込める <code>createElement</code> を使います。</p>
+
+                <h2 id="functions">日付などの関数</h2>
+                <p><code>@lembryo/voxgantt</code> から取り込めます。サーバーでも動きます。React を使わないページでは <code>VoxGantt.addDays</code> のように呼びます。</p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>名前</th><th>内容</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>addDays(date, days)</code></td><td>日付に日数を足す</td></tr>
+                            <tr><td><code>countDays(start, end)</code></td><td>両端を含めた日数</td></tr>
+                            <tr><td><code>startFromDuration(end, days, isDayOff?)</code></td><td><code>end</code> に終わる <code>days</code> 日間の開始日。休みの日は数えない</td></tr>
+                            <tr><td><code>toDateString(date)</code></td><td><code>Date</code> を <code>"YYYY-MM-DD"</code> にする</td></tr>
+                            <tr><td><code>diffGanttData(previous, next)</code></td><td>2 つのデータの差。<code>change.diff</code> と同じ形</td></tr>
+                            <tr><td><code>DEFAULT_COLORS</code></td><td>編集画面で選べる、既定の色</td></tr>
+                            <tr><td><code>LABELS_EN</code> <code>LABELS_JA</code></td><td>既定の文言</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>読めない日付を渡すと、日付の関数は <code>RangeError</code> を投げます。</p>
 
                 <h2 id="keys">マウスとキーの操作</h2>
                 <div class="table">
@@ -344,12 +397,14 @@ export const App = () =&gt; {
                             <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>行を選ぶ</td></tr>
                             <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>行を開く・バーへ移る、行をたたむ・親へ移る</td></tr>
                             <tr><td><kbd>Enter</kbd> <kbd>F2</kbd></td><td>行の名前を変える、バーを編集する</td></tr>
+                            <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>下に行を足す。名前の入力中なら、決めてから次の行を足す</td></tr>
                             <tr><td><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd></td><td>バーなら 1 日動かす（<kbd>Shift</kbd> も押すと終了日だけ）、行なら階層を変える</td></tr>
                             <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>行を並べ替える</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>V</kbd></td><td>バーをコピー、選んだ行に貼る</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す。<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> か <kbd>Ctrl</kbd>+<kbd>Y</kbd> でやり直す</td></tr>
                             <tr><td><kbd>Delete</kbd> <kbd>Backspace</kbd></td><td>選んだものを消す。行のときは確認する</td></tr>
-                            <tr><td><kbd>Esc</kbd></td><td>ドラッグや矢印をやめる、選択を外す、全画面から戻る</td></tr>
+                            <tr><td><kbd>Esc</kbd></td><td>ドラッグや矢印をやめる、選択を外す、選択のモードに戻る、全画面から戻る</td></tr>
+                            <tr><td>行を足したすぐ後の <kbd>Esc</kbd></td><td>その行を足すのをやめる</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -360,6 +415,8 @@ export const App = () =&gt; {
                     <li>矢印: バーを選んでメニューを開き、「別のバーへ矢印を引く」を選びます。つなぐ先のバーへ移り、<kbd>Enter</kbd> を押します。</li>
                     <li>イベント: 表の見出しの「＋」を押します。</li>
                 </ul>
+                <h3>矢印の種類</h3>
+                <p>矢印を右クリックすると、<code>linkTypes</code> にあるほかの種類に変えられます。</p>
                 <h3>タッチ</h3>
                 <p>バーは、触れて選んでから動かします。新しいバーは、空きマスを素早く 2 回触れて作ります。</p>
 
@@ -373,7 +430,7 @@ export const App = () =&gt; {
                             <tr><td><code>data</code></td><td>—</td><td>表示するデータ</td></tr>
                             <tr><td><code>defaultData</code></td><td>空</td><td><code>data</code> を渡さないときの初期データ</td></tr>
                             <tr><td><code>onChange</code></td><td>—</td><td>変更の通知 <code>(next, change)</code></td></tr>
-                            <tr><td><code>onBeforeChange</code></td><td>—</td><td>反映の前。取り消しと差し替えができる</td></tr>
+                            <tr><td><code>onBeforeChange</code></td><td>—</td><td>反映の前 <code>(next, change)</code>。取り消しと差し替えができる</td></tr>
                             <tr><td><code>guides</code></td><td>—</td><td>目安の枠</td></tr>
                             <tr><td><code>createId</code></td><td>UUID</td><td>新しい id を作る <code>(kind)</code></td></tr>
                         </tbody>
@@ -385,14 +442,14 @@ export const App = () =&gt; {
                         <thead><tr><th>名前</th><th>既定</th><th>内容</th></tr></thead>
                         <tbody>
                             <tr><td><code>startDate</code> <code>endDate</code></td><td>データから</td><td>表示する期間</td></tr>
-                            <tr><td><code>initialDate</code></td><td>今日</td><td>最初に見せる日。今日が期間の外なら、最初のデータの日</td></tr>
-                            <tr><td><code>today</code></td><td>利用者の時計</td><td>今日とみなす日</td></tr>
+                            <tr><td><code>initialDate</code></td><td>今日</td><td>最初に見せる日。今日が期間の外なら、最初のデータの日（<code>startDate</code> を渡したときは期間の先頭）</td></tr>
+                            <tr><td><code>today</code></td><td>利用者の時計</td><td>今日とみなす日。サーバーでも描くなら渡す。渡さないと、サーバーと利用者の日付がずれることがある</td></tr>
                             <tr><td><code>scale</code> <code>defaultScale</code></td><td><code>"day"</code></td><td><code>"day"</code> <code>"week"</code> <code>"month"</code>。<code>onScaleChange</code> で通知</td></tr>
                             <tr><td><code>weekStartsOn</code></td><td><code>1</code></td><td>週の始まり。0 が日曜</td></tr>
                             <tr><td><code>columnsPerWeek</code></td><td><code>1</code></td><td>週表示の列数。1・2</td></tr>
                             <tr><td><code>columnsPerMonth</code></td><td><code>4</code></td><td>月表示の列数。1・2・4</td></tr>
                             <tr><td><code>columnWidth</code></td><td>28 / 44 / 40</td><td>1 列の幅。目盛りごとの表でも渡せる</td></tr>
-                            <tr><td><code>snap</code></td><td><code>"day"</code></td><td>ドラッグの刻み。<code>"column"</code> で列に合わせる</td></tr>
+                            <tr><td><code>snap</code></td><td><code>"day"</code></td><td>移動と伸縮の刻み。<code>"column"</code> で列に合わせる</td></tr>
                             <tr><td><code>holidays</code></td><td>—</td><td>祝日</td></tr>
                             <tr><td><code>weekend</code></td><td><code>[0, 6]</code></td><td>色を付ける曜日</td></tr>
                             <tr><td><code>isTaskDayOff</code></td><td>—</td><td>その行だけの休み。日表示で色が付く</td></tr>
@@ -406,14 +463,14 @@ export const App = () =&gt; {
                         <thead><tr><th>名前</th><th>既定</th><th>内容</th></tr></thead>
                         <tbody>
                             <tr><td><code>columns</code></td><td>名前・開始・終了</td><td>左の表の列</td></tr>
-                            <tr><td><code>tableWidth</code></td><td>列幅の合計</td><td>左の表の最初の幅</td></tr>
+                            <tr><td><code>tableWidth</code></td><td>列幅の合計</td><td>左の表の最初の幅。図の幅の 6 割まで</td></tr>
                             <tr><td><code>rowHeight</code> <code>barHeight</code></td><td>36 / 20</td><td>行の高さの最小値と、バーの高さ</td></tr>
                             <tr><td><code>showSummary</code></td><td><code>true</code></td><td>親の行の、子孫全体の期間</td></tr>
                             <tr><td><code>showBars</code> <code>defaultShowBars</code></td><td><code>true</code></td><td>バーと矢印を出すか。<code>onShowBarsChange</code> で通知</td></tr>
                             <tr><td><code>barLabel</code></td><td>表示名か期間</td><td>バーの中の文字 <code>(bar, task)</code></td></tr>
                             <tr><td><code>colors</code></td><td>8 色</td><td>編集画面で選べる色</td></tr>
                             <tr><td><code>theme</code></td><td><code>"system"</code></td><td>配色</td></tr>
-                            <tr><td><code>locale</code> <code>labels</code></td><td><code>"en"</code></td><td>言語と文言</td></tr>
+                            <tr><td><code>locale</code> <code>labels</code></td><td><code>"en"</code></td><td>言語と文言。文言は <code>"ja"</code> で始まれば日本語、ほかは英語</td></tr>
                             <tr><td><code>toolbar</code></td><td><code>true</code></td><td><code>false</code> で隠す。配列で <code>addTask</code> <code>undo</code> <code>mode</code> <code>collapse</code> <code>bars</code> <code>scale</code> <code>today</code> <code>fullscreen</code> から選ぶ</td></tr>
                             <tr><td><code>toolbarExtra</code></td><td>—</td><td>ツールバーの右端に足す部品</td></tr>
                             <tr><td><code>statusBar</code></td><td><code>true</code></td><td>下端の状態表示</td></tr>
@@ -439,7 +496,7 @@ export const App = () =&gt; {
                             <tr><td><code>collapsedIds</code></td><td>なし</td><td>たたむ行。<code>defaultCollapsedIds</code> と <code>onCollapsedChange</code> もある</td></tr>
                             <tr><td><code>selection</code></td><td><code>null</code></td><td>選択。<code>defaultSelection</code> と <code>onSelectionChange</code> もある</td></tr>
                             <tr><td><code>onTaskClick</code> など</td><td>—</td><td>クリックの通知。<code>onBarClick</code> <code>onEventClick</code> もある</td></tr>
-                            <tr><td><code>onNotice</code></td><td>—</td><td>受け付けなかった理由など</td></tr>
+                            <tr><td><code>onNotice</code></td><td>—</td><td>受け付けなかった理由など <code>(message)</code></td></tr>
                             <tr><td><code>onKeyDown</code></td><td>—</td><td>キー操作の前。<code>preventDefault()</code> で止める</td></tr>
                         </tbody>
                     </table>

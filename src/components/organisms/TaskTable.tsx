@@ -16,7 +16,7 @@ const onControl = (e: MouseEvent): boolean =>
 
 /** 左の表の本体。 */
 export const TaskTable = () => {
-    const { view, getView, actions, props, viewport, scrollerRef, headRef } = useGantt()
+    const { view, getView, actions, props, viewport, scrollerRef, headRef, headRowId } = useGantt()
     const { layout, labels, columns } = view
     const [drag, setDrag] = useState<{ id: string; drop: DropTarget | null } | null>(null)
 
@@ -77,7 +77,7 @@ export const TaskTable = () => {
             className="vox-gantt-rows"
             role="treegrid"
             aria-label={labels.taskList}
-            aria-rowcount={layout.rows.length}
+            aria-rowcount={layout.rows.length + 1}
             aria-colcount={columns.length}
             data-dragging={drag !== null || undefined}
             onPointerDown={onPointerDown}
@@ -85,6 +85,8 @@ export const TaskTable = () => {
             onDoubleClick={onDoubleClick}
             onContextMenu={onContextMenu}
         >
+            {/* 離れた場所にある見出しを、読み上げでは表の先頭に置く。 */}
+            <div role="rowgroup" aria-owns={headRowId} />
             {/* 入力中の行は、画面の外へ出ても消さない。消すと、書きかけの文字が失われる。 */}
             {visibleRows(layout, viewport, view.state.editing?.taskId).map((row) => {
                 const { id } = row.node.task
@@ -92,6 +94,7 @@ export const TaskTable = () => {
                     <TaskRow
                         key={id}
                         row={row}
+                        last={row.index === layout.rows.length - 1}
                         dragging={drag?.id === id}
                         dropInside={drop?.position === "inside" && drop.targetId === id}
                     />

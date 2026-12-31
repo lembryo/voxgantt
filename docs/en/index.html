@@ -25,6 +25,7 @@
                     <li><a href="#replace">Replacing parts</a></li>
                     <li><a href="#handle">Controlling from outside</a></li>
                     <li><a href="#vanilla">Without React</a></li>
+                    <li><a href="#functions">Dates and other helpers</a></li>
                     <li><a href="#keys">Mouse and keyboard</a></li>
                     <li><a href="#props">All props</a></li>
                 </ul>
@@ -40,6 +41,7 @@
 
                 <h2 id="start">Getting started</h2>
                 <pre><code>npm install @lembryo/voxgantt</code></pre>
+                <p>React 19 or later is required. Supported browsers are Chrome 123, Edge 123, Firefox 125, Safari 17.5 or later.</p>
                 <pre><code>import { useState } from "react"
 import { VoxGantt, type GanttData } from "@lembryo/voxgantt"
 import "@lembryo/voxgantt/styles.css"
@@ -62,8 +64,9 @@ export const App = () =&gt; {
 }</code></pre>
                 <p class="note">The chart takes its height from its parent. <strong>Give the parent a height.</strong></p>
                 <p>
-                    Nothing changes on screen until you put the value from <code>onChange</code> back into <code>data</code>. If you would rather not hold the state, pass <code>defaultData</code> instead of <code>data</code>.
+                    <strong>Put the value from <code>onChange</code> back into <code>data</code> right away.</strong> Nothing changes on screen until you do. If you wait for a server first, edits made in the meantime start from old data.
                 </p>
+                <p>If you would rather not hold the state, pass <code>defaultData</code> instead of <code>data</code>.</p>
 
                 <h2 id="data">Data</h2>
                 <p>The data is four arrays. Every date is a <code>"YYYY-MM-DD"</code> string, and the end date is part of the period.</p>
@@ -85,6 +88,7 @@ export const App = () =&gt; {
                     <li><code>variant</code> is <code>"solid"</code> or <code>"dashed"</code>.</li>
                     <li><code>milestone: true</code> draws a diamond on the <code>start</code> date.</li>
                     <li>The <code>type</code> of a link names the ends it joins, F for finish and S for start: <code>"FS"</code> (default, start after the other finishes), <code>"SS"</code>, <code>"FF"</code> or <code>"SF"</code>.</li>
+                    <li>Keep each <code>id</code> unique within its array. Deleting a row deletes every row with the same <code>id</code>, and of the bars with the same <code>id</code> only the first is drawn.</li>
                     <li><code>data</code> is yours, for anything your app needs to carry.</li>
                 </ul>
                 <h3>Guides</h3>
@@ -111,7 +115,7 @@ export const App = () =&gt; {
                     <table>
                         <thead><tr><th>Field of <code>change</code></th><th>Contents</th></tr></thead>
                         <tbody>
-                            <tr><td><code>type</code></td><td><code>task.add</code> <code>task.update</code> <code>task.move</code> <code>task.duplicate</code> <code>task.delete</code> <code>bar.add</code> <code>bar.update</code> <code>bar.delete</code> <code>link.add</code> <code>link.delete</code> <code>event.add</code> <code>event.update</code> <code>event.delete</code> <code>undo</code> <code>redo</code></td></tr>
+                            <tr><td><code>type</code></td><td><code>task.add</code> <code>task.update</code> <code>task.move</code> <code>task.duplicate</code> <code>task.delete</code> <code>bar.add</code> <code>bar.update</code> <code>bar.delete</code> <code>link.add</code> <code>link.update</code> <code>link.delete</code> <code>event.add</code> <code>event.update</code> <code>event.delete</code> <code>undo</code> <code>redo</code></td></tr>
                             <tr><td><code>id</code></td><td>The affected id. Absent for <code>undo</code> and <code>redo</code></td></tr>
                             <tr><td><code>previous</code></td><td>The data before the change</td></tr>
                             <tr><td><code>diff</code></td><td>Only what changed between <code>previous</code> and <code>next</code></td></tr>
@@ -121,14 +125,18 @@ export const App = () =&gt; {
                 <h3>Saving only what changed</h3>
                 <pre><code>onChange={(next, change) =&gt; {
     setData(next)
-    fetch("/api/plan", { method: "POST", body: JSON.stringify(change.diff) })
+    fetch("/api/plan", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(change.diff),
+    })
 }}</code></pre>
                 <p><code>diff</code> has <code>tasks</code>, <code>bars</code>, <code>links</code> and <code>events</code>, each with <code>added</code>, <code>updated</code> and <code>removed</code> arrays.</p>
                 <p>When the row order changed, <code>diff.tasks.order</code> lists every row id in order. It is <code>null</code> when there is no order to send.</p>
                 <p>To save in batches instead of on every edit, use <code>diffGanttData(savedData, currentData)</code>.</p>
                 <h3>Checking before it is applied</h3>
                 <p>
-                    Use <code>onBeforeChange</code> to refuse or replace a change. It is not called for undo and redo.
+                    Use <code>onBeforeChange</code> to refuse or replace a change. It is not called for undo and redo. It cannot wait for an answer, so <code>async</code> functions do not work.
                 </p>
                 <div class="table">
                     <table>
@@ -150,6 +158,10 @@ export const App = () =&gt; {
                 <p>
                     Just pass different <code>data</code>. If the contents change by any route other than <code>onChange</code>, the undo history is dropped, so that undo cannot bring back a stale state.
                 </p>
+                <p>
+                    The history lasts as long as you pass the same <code>tasks</code>, <code>bars</code>, <code>links</code> and <code>events</code> arrays that <code>onChange</code> gave you. New arrays end it even if their contents are equal, for example after loading the data again.
+                </p>
+                <p>Up to 100 changes can be undone. Adding a row and naming it count as one.</p>
 
                 <h2 id="time">Period and scale</h2>
                 <pre><code>&lt;VoxGantt
@@ -162,9 +174,10 @@ export const App = () =&gt; {
 /&gt;</code></pre>
                 <ul>
                     <li>Without <code>startDate</code> and <code>endDate</code>, the period comes from the data: from the start of the month before its first date to the end of the month after its last date.</li>
+                    <li>In that case, if the data spans more than 100 years, dates more than 50 years from today are left out. One mistyped year does not hide everything else.</li>
                     <li>The month scale splits a month into four columns, from the 1st, 8th, 15th and 22nd. Set <code>columnsPerMonth</code> to 1 or 2 for fewer.</li>
                     <li>In the week scale, <code>columnsPerWeek={2}</code> splits a week into its first three and last four days.</li>
-                    <li>Dragging snaps to days. Use <code>snap="column"</code> to snap to the columns of the scale.</li>
+                    <li>Moving and resizing snap to days. Use <code>snap="column"</code> to snap to the columns of the scale. A new bar drawn by dragging always follows the columns.</li>
                     <li>No holiday calendar is included. Pass your own in <code>holidays</code>.</li>
                 </ul>
 
@@ -187,6 +200,7 @@ export const App = () =&gt; {
     ]}
 /&gt;</code></pre>
                 <p>When <code>parse</code> returns a string, the input is refused and the string is shown as the reason. To change only the display, use <code>render</code>.</p>
+                <p>Columns that do not fit the width of the table are hidden, starting from the right. Drag the line between the table and the timeline to change the width.</p>
 
                 <h2 id="style">Styling</h2>
                 <p>Set the CSS variables. They work on <code>:root</code>, on any parent element, or through <code>className</code>.</p>
@@ -208,7 +222,7 @@ export const App = () =&gt; {
                     </table>
                 </div>
                 <ul>
-                    <li>To color single bars from CSS, leave out <code>color</code>, give them a <code>className</code> and set <code>--vox-bar-color</code> (background) and <code>--vox-bar-text</code> (text).</li>
+                    <li>To color single bars from CSS, give them a <code>className</code> and set <code>--vox-bar-color</code> (background) and <code>--vox-bar-text</code> (text). A <code>color</code> on the bar or its row takes priority.</li>
                     <li><code>theme</code> is <code>"light"</code>, <code>"dark"</code> or <code>"system"</code> (default).</li>
                     <li>Rows, bars, links and events each accept a <code>className</code>.</li>
                     <li>With a <code>color</code> written as <code>#rrggbb</code> or <code>#rgb</code>, a readable text color is chosen for you. Other notations, such as <code>rgb()</code> and color names, leave the text color as it is.</li>
@@ -246,7 +260,27 @@ export const App = () =&gt; {
                     </table>
                 </div>
                 <p>All are <code>true</code> by default except <code>barMoveRow</code>, which lets a bar be dragged to another row.</p>
-                <p>Use a function to decide per target. A field is <code>undefined</code> when there is no such target yet, for example while creating.</p>
+                <ul>
+                    <li>Changing the type of a link belongs to <code>linkCreate</code>. Adding, changing and deleting events belong to <code>eventEdit</code>.</li>
+                    <li>Without <code>barMove</code> or <code>barResize</code>, dates can still be changed in the editor. To prevent that, turn off <code>barEdit</code> too.</li>
+                    <li>Even with <code>taskDelete</code>, a row cannot be deleted while it has a bar that <code>barDelete</code> refuses.</li>
+                </ul>
+                <p>Use a function to decide per target. It receives:</p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Operation</th><th>Received</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>taskAdd</code></td><td><code>task</code> is the parent to add to. Absent at the top level</td></tr>
+                            <tr><td>Other row operations, <code>barCreate</code></td><td><code>task</code></td></tr>
+                            <tr><td>Other bar operations</td><td><code>bar</code> and the <code>task</code> of its row</td></tr>
+                            <tr><td><code>barCopy</code></td><td>The same. When pasting, <code>task</code> is the row it goes to</td></tr>
+                            <tr><td><code>linkCreate</code></td><td><code>bar</code> and <code>task</code> where the link starts. Also <code>link</code> when changing its type</td></tr>
+                            <tr><td><code>linkDelete</code></td><td><code>link</code>, with the <code>bar</code> and <code>task</code> where it starts</td></tr>
+                            <tr><td><code>eventEdit</code></td><td><code>event</code>. Absent when adding</td></tr>
+                            <tr><td><code>undo</code></td><td>Nothing</td></tr>
+                        </tbody>
+                    </table>
+                </div>
                 <pre><code>&lt;VoxGantt
     features={{ barMove: ({ bar }) =&gt; bar?.data?.owner === me }}
     canMoveTask={(task, parent) =&gt; (task.parentId ?? null) === (parent?.id ?? null)} // same parent only
@@ -254,8 +288,9 @@ export const App = () =&gt; {
                 <h3>What is refused</h3>
                 <ul>
                     <li><code>allowOverlap={false}</code> refuses overlapping bars in a row. By default the row grows and they are stacked.</li>
-                    <li>A link is refused when it would form a loop, or when the same link already exists.</li>
-                    <li>The reason for a refusal appears in the status bar and is passed to <code>onNotice</code>.</li>
+                    <li>A link is refused when it would form a loop, or when the two bars are already linked in the same direction.</li>
+                    <li>The reason for a refusal appears in the status bar and is passed to <code>onNotice</code>. When an editor cannot save, the reason appears in the editor.</li>
+                    <li>Operations stopped by <code>features</code> are left out of the menus, and give no reason.</li>
                 </ul>
                 <p class="note">These settings only limit the screen. Enforce rules that matter on your server as well.</p>
 
@@ -313,7 +348,7 @@ export const App = () =&gt; {
                 </div>
 
                 <h2 id="vanilla">Without React</h2>
-                <p>Use the build that contains React. Options have the same names as the props, and edits appear on screen by themselves.</p>
+                <p>Use the build that contains React. Options have the same names as the props, except that there is no <code>ref</code> or <code>defaultData</code>. Edits appear on screen by themselves.</p>
                 <pre><code>&lt;link rel="stylesheet" href="https://unpkg.com/@lembryo/voxgantt/dist/voxgantt.css" /&gt;
 &lt;div id="chart" style="height: 480px"&gt;&lt;/div&gt;
 &lt;script src="https://unpkg.com/@lembryo/voxgantt"&gt;&lt;/script&gt;
@@ -327,6 +362,24 @@ export const App = () =&gt; {
 &lt;/script&gt;</code></pre>
                 <p>With a bundler, <code>import { createGantt } from "@lembryo/voxgantt/standalone"</code>. The returned object also has the functions listed under “Controlling from outside”.</p>
                 <p>For a column’s <code>render</code> or replacement parts, use <code>createElement</code> from the same entry.</p>
+
+                <h2 id="functions">Dates and other helpers</h2>
+                <p>Import these from <code>@lembryo/voxgantt</code>. They also work on a server. In a page without React, call them as <code>VoxGantt.addDays</code> and so on.</p>
+                <div class="table">
+                    <table>
+                        <thead><tr><th>Name</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>addDays(date, days)</code></td><td>Adds days to a date</td></tr>
+                            <tr><td><code>countDays(start, end)</code></td><td>Days from start to end, both included</td></tr>
+                            <tr><td><code>startFromDuration(end, days, isDayOff?)</code></td><td>First day of a period of <code>days</code> days that ends on <code>end</code>. Days off are not counted</td></tr>
+                            <tr><td><code>toDateString(date)</code></td><td>Turns a <code>Date</code> into <code>"YYYY-MM-DD"</code></td></tr>
+                            <tr><td><code>diffGanttData(previous, next)</code></td><td>The difference between two data, in the form of <code>change.diff</code></td></tr>
+                            <tr><td><code>DEFAULT_COLORS</code></td><td>The colors offered in the editors by default</td></tr>
+                            <tr><td><code>LABELS_EN</code> <code>LABELS_JA</code></td><td>The default texts</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>The date functions throw a <code>RangeError</code> for a date they cannot read.</p>
 
                 <h2 id="keys">Mouse and keyboard</h2>
                 <div class="table">
@@ -343,12 +396,14 @@ export const App = () =&gt; {
                             <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Select a row</td></tr>
                             <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Open a row or go to its bars; close a row or go to its parent</td></tr>
                             <tr><td><kbd>Enter</kbd> <kbd>F2</kbd></td><td>Rename a row, edit a bar</td></tr>
+                            <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Add a row below. While typing a name, confirm it and add the next row</td></tr>
                             <tr><td><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd></td><td>Move a bar by a day (with <kbd>Shift</kbd>, only its end), or change a row’s level</td></tr>
                             <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Reorder a row</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>V</kbd></td><td>Copy a bar, paste it into the selected row</td></tr>
                             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo. Redo with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td></tr>
                             <tr><td><kbd>Delete</kbd> <kbd>Backspace</kbd></td><td>Delete the selection. Rows ask first</td></tr>
-                            <tr><td><kbd>Esc</kbd></td><td>Cancel a drag or a link, clear the selection, leave full screen</td></tr>
+                            <tr><td><kbd>Esc</kbd></td><td>Cancel a drag or a link, clear the selection, return to select mode, leave full screen</td></tr>
+                            <tr><td><kbd>Esc</kbd> right after adding a row</td><td>Remove that row</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -359,6 +414,8 @@ export const App = () =&gt; {
                     <li>A link: select a bar, open its menu and choose “Link to another bar”. Move to the other bar and press <kbd>Enter</kbd>.</li>
                     <li>An event: press the “+” in the table header.</li>
                 </ul>
+                <h3>Link types</h3>
+                <p>Right-click a link to change it to another of the types in <code>linkTypes</code>.</p>
                 <h3>Touch</h3>
                 <p>Tap a bar to select it, then drag it. Double-tap an empty cell to create a bar.</p>
 
@@ -372,7 +429,7 @@ export const App = () =&gt; {
                             <tr><td><code>data</code></td><td>—</td><td>The data to show</td></tr>
                             <tr><td><code>defaultData</code></td><td>empty</td><td>Initial data when <code>data</code> is not passed</td></tr>
                             <tr><td><code>onChange</code></td><td>—</td><td>Reports a change <code>(next, change)</code></td></tr>
-                            <tr><td><code>onBeforeChange</code></td><td>—</td><td>Before a change is applied. Can cancel or replace it</td></tr>
+                            <tr><td><code>onBeforeChange</code></td><td>—</td><td>Before a change is applied <code>(next, change)</code>. Can cancel or replace it</td></tr>
                             <tr><td><code>guides</code></td><td>—</td><td>Dashed frames</td></tr>
                             <tr><td><code>createId</code></td><td>UUID</td><td>Makes new ids <code>(kind)</code></td></tr>
                         </tbody>
@@ -384,14 +441,14 @@ export const App = () =&gt; {
                         <thead><tr><th>Name</th><th>Default</th><th>Description</th></tr></thead>
                         <tbody>
                             <tr><td><code>startDate</code> <code>endDate</code></td><td>from data</td><td>The period to show</td></tr>
-                            <tr><td><code>initialDate</code></td><td>today</td><td>The date in view at first. If today is outside the period, the first date in the data</td></tr>
-                            <tr><td><code>today</code></td><td>user’s clock</td><td>The date treated as today</td></tr>
+                            <tr><td><code>initialDate</code></td><td>today</td><td>The date in view at first. If today is outside the period, the first date in the data, or the start of the period when <code>startDate</code> is given</td></tr>
+                            <tr><td><code>today</code></td><td>user’s clock</td><td>The date treated as today. Pass it when rendering on a server, whose date may differ from the user’s</td></tr>
                             <tr><td><code>scale</code> <code>defaultScale</code></td><td><code>"day"</code></td><td><code>"day"</code> <code>"week"</code> <code>"month"</code>. Reported by <code>onScaleChange</code></td></tr>
                             <tr><td><code>weekStartsOn</code></td><td><code>1</code></td><td>First day of the week. 0 is Sunday</td></tr>
                             <tr><td><code>columnsPerWeek</code></td><td><code>1</code></td><td>Columns per week: 1 or 2</td></tr>
                             <tr><td><code>columnsPerMonth</code></td><td><code>4</code></td><td>Columns per month: 1, 2 or 4</td></tr>
                             <tr><td><code>columnWidth</code></td><td>28 / 44 / 40</td><td>Column width, as a number or per scale</td></tr>
-                            <tr><td><code>snap</code></td><td><code>"day"</code></td><td>Drag step. <code>"column"</code> follows the scale</td></tr>
+                            <tr><td><code>snap</code></td><td><code>"day"</code></td><td>Step for moving and resizing. <code>"column"</code> follows the scale</td></tr>
                             <tr><td><code>holidays</code></td><td>—</td><td>Holidays</td></tr>
                             <tr><td><code>weekend</code></td><td><code>[0, 6]</code></td><td>Weekdays to color</td></tr>
                             <tr><td><code>isTaskDayOff</code></td><td>—</td><td>Days off for one row, colored in the day scale</td></tr>
@@ -405,14 +462,14 @@ export const App = () =&gt; {
                         <thead><tr><th>Name</th><th>Default</th><th>Description</th></tr></thead>
                         <tbody>
                             <tr><td><code>columns</code></td><td>name, start, end</td><td>Columns of the table</td></tr>
-                            <tr><td><code>tableWidth</code></td><td>sum of columns</td><td>Initial width of the table</td></tr>
+                            <tr><td><code>tableWidth</code></td><td>sum of columns</td><td>Initial width of the table, up to 60% of the chart</td></tr>
                             <tr><td><code>rowHeight</code> <code>barHeight</code></td><td>36 / 20</td><td>Minimum height of rows, height of bars</td></tr>
                             <tr><td><code>showSummary</code></td><td><code>true</code></td><td>The line spanning a parent’s descendants</td></tr>
                             <tr><td><code>showBars</code> <code>defaultShowBars</code></td><td><code>true</code></td><td>Whether bars and links are shown. Reported by <code>onShowBarsChange</code></td></tr>
                             <tr><td><code>barLabel</code></td><td>label or period</td><td>Text in a bar <code>(bar, task)</code></td></tr>
                             <tr><td><code>colors</code></td><td>8 colors</td><td>Colors offered in the editors</td></tr>
                             <tr><td><code>theme</code></td><td><code>"system"</code></td><td>Color scheme</td></tr>
-                            <tr><td><code>locale</code> <code>labels</code></td><td><code>"en"</code></td><td>Language and texts</td></tr>
+                            <tr><td><code>locale</code> <code>labels</code></td><td><code>"en"</code></td><td>Language and texts. Texts are Japanese when it starts with <code>"ja"</code>, otherwise English</td></tr>
                             <tr><td><code>toolbar</code></td><td><code>true</code></td><td><code>false</code> hides it. An array picks from <code>addTask</code> <code>undo</code> <code>mode</code> <code>collapse</code> <code>bars</code> <code>scale</code> <code>today</code> <code>fullscreen</code></td></tr>
                             <tr><td><code>toolbarExtra</code></td><td>—</td><td>Your controls at the right end of the toolbar</td></tr>
                             <tr><td><code>statusBar</code></td><td><code>true</code></td><td>The status bar at the bottom</td></tr>
@@ -438,7 +495,7 @@ export const App = () =&gt; {
                             <tr><td><code>collapsedIds</code></td><td>none</td><td>Collapsed rows. Also <code>defaultCollapsedIds</code> and <code>onCollapsedChange</code></td></tr>
                             <tr><td><code>selection</code></td><td><code>null</code></td><td>The selection. Also <code>defaultSelection</code> and <code>onSelectionChange</code></td></tr>
                             <tr><td><code>onTaskClick</code></td><td>—</td><td>Reports a click. Also <code>onBarClick</code> and <code>onEventClick</code></td></tr>
-                            <tr><td><code>onNotice</code></td><td>—</td><td>Reasons for refusals and other notices</td></tr>
+                            <tr><td><code>onNotice</code></td><td>—</td><td>Reasons for refusals and other notices <code>(message)</code></td></tr>
                             <tr><td><code>onKeyDown</code></td><td>—</td><td>Before the built-in keys. <code>preventDefault()</code> stops them</td></tr>
                         </tbody>
                     </table>

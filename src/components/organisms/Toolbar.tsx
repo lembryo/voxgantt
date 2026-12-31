@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react"
 import { useGantt } from "../../hooks/useGantt"
 import type { ToolbarItem } from "../../types"
 import { Button, IconButton } from "../atoms/Button"
@@ -17,9 +17,25 @@ const DEFAULT_ITEMS: ToolbarItem[] = [
 
 /** 既定のツールバー。props.toolbar で、出すものと順番を選べる。 */
 export const Toolbar = () => {
-    const { view, actions, props } = useGantt()
-    const { labels, can, offers, mode, scale, showBars } = view
+    const { view, actions, props, refocus, refocusQuietly } = useGantt()
+    const { labels, can, offers, mode, scale, showBars, canUndo, canRedo } = view
     const { fullscreen } = view.state
+    const ref = useRef<HTMLDivElement>(null)
+
+    // 履歴を使い切ると、押したボタンが無効になる。フォーカスが宙に浮く前に、図へ移す。
+    useLayoutEffect(() => {
+        if (ref.current?.querySelector("button:disabled:focus")) refocus()
+    }, [canUndo, canRedo, refocus])
+
+    /** マウスで押したときは図にフォーカスを置き、続けてキーで操作できるようにする。 */
+    const onMouseDown = (e: MouseEvent) => {
+        const { target } = e
+        if (!(target instanceof Element)) return
+        if (!target.closest(".vox-gantt-toolbar-item button")) return
+        e.preventDefault()
+        refocusQuietly()
+    }
+
     if (props.toolbar === false) return null
     const items = Array.isArray(props.toolbar) ? props.toolbar : DEFAULT_ITEMS
 
@@ -36,13 +52,13 @@ export const Toolbar = () => {
                     <IconButton
                         icon="undo"
                         label={labels.undo}
-                        disabled={!view.canUndo}
+                        disabled={!canUndo}
                         onClick={actions.undo}
                     />
                     <IconButton
                         icon="redo"
                         label={labels.redo}
-                        disabled={!view.canRedo}
+                        disabled={!canRedo}
                         onClick={actions.redo}
                     />
                 </>
@@ -93,11 +109,7 @@ export const Toolbar = () => {
                 onChange={actions.setScale}
             />
         ),
-        today: () => (
-            <Button onClick={() => actions.reveal({ type: "date", day: view.today })}>
-                {labels.today}
-            </Button>
-        ),
+        today: () => <Button onClick={actions.showToday}>{labels.today}</Button>,
         fullscreen: () => (
             <IconButton
                 icon="fullscreen"
@@ -109,7 +121,13 @@ export const Toolbar = () => {
     }
 
     return (
-        <div className="vox-gantt-toolbar" role="toolbar" aria-label={labels.chart}>
+        <div
+            ref={ref}
+            className="vox-gantt-toolbar"
+            role="toolbar"
+            aria-label={labels.chart}
+            onMouseDown={onMouseDown}
+        >
             {items.map((item) => {
                 const content = render[item]()
                 return (

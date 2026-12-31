@@ -1,8 +1,15 @@
 import { fill } from "../labels"
 import { parseDay } from "../model/dates"
-import type { GanttBar, GanttMenuItem, GanttMenuTarget } from "../types"
+import type {
+    GanttBar,
+    GanttLabels,
+    GanttLink,
+    GanttMenuItem,
+    GanttMenuTarget,
+    GanttTask,
+} from "../types"
 import type { GanttActions } from "./actions"
-import { taskOf, type GanttView } from "./view"
+import { linkTarget, taskOf, type GanttView } from "./view"
 
 type Entry = GanttMenuItem | false | null | undefined | ""
 
@@ -21,6 +28,7 @@ const unlinkItems = (bar: GanttBar, view: GanttView, actions: GanttActions): Gan
     (view.data.links ?? []).flatMap((link): GanttMenuItem[] => {
         const outgoing = link.from === bar.id
         if (!outgoing && link.to !== bar.id) return []
+        if (!view.can("linkDelete", linkTarget(view, link))) return []
         const other = view.bars.byId.get(outgoing ? link.to : link.from)?.bar
         if (!other) return []
         const words = [outgoing ? "→" : "←", taskOf(view, other.taskId)?.name, other.label]
@@ -34,7 +42,40 @@ const unlinkItems = (bar: GanttBar, view: GanttView, actions: GanttActions): Gan
         ]
     })
 
+/** 矢印を、使えるほかの種類に変える項目。 */
+const linkTypeItems = (
+    link: GanttLink,
+    { labels, linkTypes }: GanttView,
+    actions: GanttActions,
+): GanttMenuItem[] =>
+    linkTypes
+        .filter((type) => type !== (link.type ?? "FS"))
+        .map((type) => {
+            const name: keyof GanttLabels = `link${type}`
+            return {
+                id: `type:${type}`,
+                label: fill(labels.changeLinkType, { type: labels[name] }),
+                onSelect: () => actions.setLinkType(link.id, type),
+            }
+        })
+
 const line = (id: string): GanttMenuItem => ({ id, separator: true })
+
+/** 行のメニューに、出せる項目がありそうか。項目を作るより速く、行ごとに調べられる。 */
+export const hasTaskMenu = (view: GanttView, task: GanttTask): boolean => {
+    const { can, options, showBars } = view
+    if (options.menuItems) return true
+    const target = { task }
+    return (
+        can("taskEdit", target) ||
+        can("taskAdd", target) ||
+        can("taskAdd", { task: taskOf(view, task.parentId ?? undefined) }) ||
+        (showBars && can("barCreate", target)) ||
+        can("taskDuplicate", target) ||
+        can("taskMove", target) ||
+        can("taskDelete", target)
+    )
+}
 
 /** 右クリックと「⋮」で出す、既定の項目。 */
 export const defaultMenuItems = (
@@ -73,6 +114,7 @@ export const defaultMenuItems = (
             can("taskAdd", { task: taskOf(view, task.parentId ?? undefined) }) && {
                 id: "insertBelow",
                 label: labels.insertBelow,
+                shortcut: "Shift+Enter",
                 onSelect: () => actions.addTask({ targetId: id, position: "after" }),
             },
             view.showBars &&
@@ -124,7 +166,7 @@ export const defaultMenuItems = (
                     label: labels.linkFrom,
                     onSelect: () => actions.startLink(bar.id),
                 },
-            ...(can("linkDelete") ? unlinkItems(bar, view, actions) : []),
+            ...unlinkItems(bar, view, actions),
             line("line-delete"),
             can("barDelete", { task, bar }) && {
                 id: "delete",
@@ -136,16 +178,21 @@ export const defaultMenuItems = (
         ])
     }
     if (target.type === "link") {
+        const { link } = target
+        const own = linkTarget(view, link)
         return tidy([
-            can("linkDelete") && {
+            ...(can("linkCreate", own) ? linkTypeItems(link, view, actions) : []),
+            line("line-delete"),
+            can("linkDelete", own) && {
                 id: "delete",
                 label: labels.delete,
                 shortcut: "Delete",
                 danger: true,
-                onSelect: () => void actions.deleteLink(target.link.id),
+                onSelect: () => void actions.deleteLink(link.id),
             },
         ])
     }
+    if (!view.showBars) return []
     const day = parseDay(target.date) as number
     const { copied } = view.state
     const column = view.timeline.columnAt(view.timeline.xOf(day))
@@ -157,7 +204,7 @@ export const defaultMenuItems = (
                 actions.createBar(target.task.id, { start: column.start, end: column.end }),
         },
         copied &&
-            actions.canPaste(target.task.id) && {
+            actions.canPaste(target.task.id, copied) && {
                 id: "paste",
                 label: labels.paste,
                 onSelect: () => actions.pasteBar(copied, target.task.id, day),

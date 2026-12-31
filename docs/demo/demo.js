@@ -44,7 +44,7 @@ const sample = (t) => ({
         { id: "plan", name: t.plan },
         { id: "research", name: t.research, parentId: "plan" },
         { id: "spec", name: t.spec, parentId: "plan" },
-        { id: "build", name: t.build, color: "#1a8f63" },
+        { id: "build", name: t.build, color: "#17855c" },
         { id: "design", name: t.design, parentId: "build" },
         { id: "front", name: t.front, parentId: "build" },
         { id: "back", name: t.back, parentId: "build", color: "#7c5cd6" },

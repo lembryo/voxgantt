@@ -4,7 +4,7 @@ import { beginGesture, finishGesture, previewGesture, type Point } from "../src/
 import { handleKey } from "../src/engine/keyboard"
 import { defaultMenuItems } from "../src/engine/menu"
 import { formatDay } from "../src/model/dates"
-import type { GanttBar, GanttData, GanttOptions, GanttTask } from "../src/types"
+import type { GanttBar, GanttData, GanttFeatureTarget, GanttOptions, GanttTask } from "../src/types"
 
 const task = (id: string, extra: Partial<GanttTask> = {}): GanttTask => ({ id, name: id, ...extra })
 const bar = (
@@ -54,7 +54,7 @@ const setup = (options: GanttOptions = {}) => {
         onNotice,
         data: () => view().data,
         find: (id: string) => view().data.bars.find((item) => item.id === id),
-        key: (key: string, init: { altKey?: boolean; ctrlKey?: boolean } = {}) =>
+        key: (key: string, init: Partial<KeyboardEventInit> = {}) =>
             handleKey(
                 { key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...init },
                 view(),
@@ -124,6 +124,41 @@ describe("履歴", () => {
         actions.undo()
         const { reveal } = view().state
         expect(reveal?.type === "date" && formatDay(reveal.day)).toBe("2026-06-20")
+    })
+    it("100 回まで元に戻せる", () => {
+        const { actions, view } = setup()
+        const { start } = view().timeline
+        for (let i = 1; i <= 120; i++) actions.placeBar("b1", { start: start + i, end: start + i })
+        let count = 0
+        for (; view().canUndo; count++) actions.undo()
+        expect(count).toBe(100)
+    })
+    it("元に戻すときは、目盛りを変えず、アプリに確かめない", () => {
+        const onBeforeChange = vi.fn()
+        const { actions, view, data } = setup({ onBeforeChange })
+        actions.placeBar("b1", { start: view().timeline.start, end: view().timeline.start })
+        actions.setScale("month")
+        actions.undo()
+        expect(data()).toBe(DATA)
+        expect(view().scale).toBe("month")
+        expect(onBeforeChange).toHaveBeenCalledOnce()
+    })
+    it("足した行の取り消しは、間にほかの変更があれば、その行だけを消す", () => {
+        const { actions, data, find } = setup()
+        actions.addTask()
+        const added = data().tasks.at(-1)?.id
+        actions.saveBar(bar("b1", "child", "2026-05-20", "2026-05-21"), false)
+        actions.cancelEditing(true)
+        expect(data().tasks.some(({ id }) => id === added)).toBe(false)
+        expect(find("b1")?.start).toBe("2026-05-20")
+        actions.undo()
+        expect(data().tasks.at(-1)?.id).toBe(added)
+    })
+    it("行を消せない設定なら、足した行の取り消しもしない", () => {
+        const { actions, data } = setup({ features: { taskDelete: false } })
+        actions.addTask()
+        actions.cancelEditing(true)
+        expect(data().tasks).toHaveLength(5)
     })
 })
 
@@ -201,6 +236,103 @@ describe("変更とみなすもの", () => {
     })
 })
 
+describe("知らせる回数と、誤った返事", () => {
+    it("たたみ具合が変わらなければ知らせない", () => {
+        const onCollapsedChange = vi.fn()
+        const { actions } = setup({ onCollapsedChange })
+        actions.expandAll()
+        expect(onCollapsedChange).not.toHaveBeenCalled()
+        actions.collapseAll()
+        actions.collapseAll()
+        expect(onCollapsedChange).toHaveBeenCalledOnce()
+    })
+    it("onBeforeChange がデータでないものを返したら、断る", () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {})
+        const { actions, data } = setup({ onBeforeChange: (async () => true) as never })
+        expect(actions.saveBar(bar("b1", "child", "2026-05-20", "2026-05-21"), false)).toBe("")
+        expect(data()).toBe(DATA)
+        expect(error).toHaveBeenCalledOnce()
+        error.mockRestore()
+    })
+    it("データを書き換えず、変わらないものは同じものを使い続ける", () => {
+        const before = structuredClone(DATA)
+        const { actions, data, onChange } = setup()
+        actions.saveBar(bar("b1", "child", "2026-05-20", "2026-05-21"), false)
+        expect(DATA).toEqual(before)
+        expect(data().tasks).toBe(DATA.tasks)
+        expect(data().bars[1]).toBe(DATA.bars[1])
+        expect(onChange).toHaveBeenCalledOnce()
+    })
+})
+
+describe("操作ごとの可否", () => {
+    it("消せないバーのある行は、消せない", async () => {
+        const { actions, data, onNotice } = setup({
+            features: { barDelete: ({ bar: own }) => own?.id !== "b1" },
+            confirmDelete: "never",
+        })
+        await actions.deleteTask("parent")
+        expect(data()).toBe(DATA)
+        expect(onNotice).toHaveBeenCalledWith("編集できない項目を含むため、削除できません。")
+        await actions.deleteTask("last")
+        expect(data().tasks).toHaveLength(3)
+    })
+    it("編集を開いた後に止められたら、保存しない", () => {
+        const { engine, actions, data, onNotice } = setup()
+        const refused = "編集できない項目です。"
+        actions.startEditing("top")
+        engine.setOptions({ defaultData: DATA, locale: "ja", readOnly: true, onNotice })
+        expect(actions.submitEditing("別名")).toBe(refused)
+        expect(onNotice).toHaveBeenLastCalledWith(refused)
+        const moved = bar("b1", "child", "2026-05-20", "2026-05-21")
+        expect(actions.saveBar(moved, false)).toBe(refused)
+        expect(actions.saveBar({ ...moved, id: "new" }, true)).toBe(refused)
+        expect(actions.saveEvent({ id: "e", date: "2026-05-01", title: "x" }, true)).toBe(refused)
+        expect(data()).toBe(DATA)
+    })
+    it("編集画面からでも、編集禁止の行へは移せない", () => {
+        const tasks = [...DATA.tasks, task("lock", { readOnly: true })]
+        const { actions, find } = setup({ defaultData: { ...DATA, tasks } })
+        const moved = bar("b1", "lock", "2026-05-04", "2026-05-06")
+        expect(actions.saveBar(moved, false)).toBe("編集できない項目です。")
+        expect(find("b1")?.taskId).toBe("child")
+    })
+    it("コピーできるかは、元のバーと貼る先の行で決められる", () => {
+        const barCopy = ({ bar: own, task: row }: GanttFeatureTarget) =>
+            own?.id === "b1" && row?.id !== "top"
+        const { actions, key, data, drag } = setup({ features: { barCopy } })
+        actions.select({ type: "bar", id: "b1" })
+        key("c", { ctrlKey: true })
+        key("v", { ctrlKey: true })
+        expect(data().bars).toHaveLength(3)
+        expect(drag("b1", at(4, 2), at(4, 0), true)?.blocked).toBe(true)
+        expect(drag("b2", at(12, 3), at(12, 1), true)).toBeNull()
+    })
+    it("矢印とイベントも、対象ごとに決められる", async () => {
+        const links = [
+            { id: "l1", from: "b1", to: "b2" },
+            { id: "l2", from: "b2", to: "b1" },
+        ]
+        const events = [
+            { id: "e1", date: "2026-05-01", title: "1" },
+            { id: "e2", date: "2026-05-02", title: "2" },
+        ]
+        const { actions, data } = setup({
+            defaultData: { ...DATA, links, events },
+            features: {
+                linkDelete: ({ bar: own, link }) => own?.id === "b1" && link?.id === "l1",
+                eventEdit: ({ event }) => event?.id === "e1",
+            },
+        })
+        await actions.deleteLink("l2")
+        await actions.deleteLink("l1")
+        expect(data().links).toEqual([links[1]])
+        expect(await actions.deleteEvent("e2")).toBe(false)
+        expect(await actions.deleteEvent("e1")).toBe(true)
+        expect(data().events).toEqual([events[1]])
+    })
+})
+
 describe("保存できない理由", () => {
     it("初めから重なっているバーは、場所を変えない編集だけできる", () => {
         const bars = [
@@ -233,6 +365,12 @@ describe("保存できない理由", () => {
         actions.saveBar(bar("b1", "child", "2026-06-29", "2026-07-03"), false)
         expect(onNotice).not.toHaveBeenCalled()
         actions.saveBar(bar("b1", "child", "2026-08-01", "2026-08-02"), false)
+        expect(onNotice).toHaveBeenLastCalledWith("表示している期間の外にあります。")
+    })
+    it("貼り付けた先が期間の外でも、見えないことを伝える", () => {
+        const { actions, view, onNotice, data } = setup()
+        actions.pasteBar(DATA.bars[0] as GanttBar, "top", view().timeline.end + 30)
+        expect(data().bars).toHaveLength(3)
         expect(onNotice).toHaveBeenLastCalledWith("表示している期間の外にあります。")
     })
 })
@@ -282,6 +420,38 @@ describe("編集禁止", () => {
         key("Delete")
         expect(onNotice).not.toHaveBeenCalled()
     })
+    it("子の行には効かず、矢印を引くことと子を足すことはできる", () => {
+        const tasks = DATA.tasks.map((t) => (t.id === "parent" ? { ...t, readOnly: true } : t))
+        const bars = DATA.bars.map((b) => (b.id === "b2" ? { ...b, readOnly: true } : b))
+        const { actions, data, find, view } = setup({ defaultData: { tasks, bars } })
+        const { start } = view().timeline
+        actions.placeBar("b1", { start, end: start })
+        expect(find("b1")?.start).toBe("2026-05-01")
+        expect(actions.connect("b2", "b1", "FS")).toBe(true)
+        actions.addTask({ targetId: "parent", position: "inside" })
+        expect(data().tasks.filter(({ parentId }) => parentId === "parent")).toHaveLength(2)
+    })
+    it("コピーしたバーは、名前や色を写し、編集もできる。矢印は写さない", () => {
+        const own = bar("b1", "child", "2026-05-04", "2026-05-06", {
+            label: "名前",
+            color: "#123456",
+            readOnly: true,
+        })
+        const links = [{ id: "l", from: "b1", to: "b2" }]
+        const { actions, view, data } = setup({
+            defaultData: { ...DATA, bars: [own, DATA.bars[1] as GanttBar], links },
+        })
+        actions.pasteBar(own, "top", view().timeline.start)
+        expect(data().bars.at(-1)).toEqual({
+            id: expect.any(String),
+            taskId: "top",
+            start: "2026-05-01",
+            end: "2026-05-03",
+            label: "名前",
+            color: "#123456",
+        })
+        expect(data().links).toBe(links)
+    })
     it("複製した行とバーは、編集も削除もできる", () => {
         const { actions, view, data } = setup(locked)
         actions.duplicateTask("lock")
@@ -307,6 +477,25 @@ describe("同じ id の行", () => {
         expect(names((a) => a.addTask({ targetId: "a", position: "after" }))).toHaveLength(4)
         expect(names((a) => a.duplicateTask("b"))).toHaveLength(4)
     })
+    it("消すと、同じ id の行はすべて消える", async () => {
+        const { actions, data } = setup({
+            defaultData: { tasks, bars: [] },
+            confirmDelete: "never",
+        })
+        await actions.deleteTask("a")
+        expect(data().tasks.map(({ id }) => id)).toEqual(["b"])
+    })
+    it("同じ id のバーは、先のものだけを出して動かし、後のものは残す", () => {
+        const bars = [
+            bar("x", "top", "2026-05-01", "2026-05-02"),
+            bar("x", "last", "2026-05-10", "2026-05-12"),
+        ]
+        const { actions, view, data } = setup({ defaultData: { ...DATA, bars } })
+        expect(view().bars.byTask.get("last")).toBeUndefined()
+        const { start } = view().timeline
+        actions.placeBar("x", { start: start + 3, end: start + 4 })
+        expect(data().bars).toEqual([bar("x", "top", "2026-05-04", "2026-05-05"), bars[1]])
+    })
 })
 
 describe("マウスを使わない操作", () => {
@@ -330,6 +519,27 @@ describe("マウスを使わない操作", () => {
         expect(gantt.data().bars.at(-1)).toMatchObject({ taskId: "last", start: "2026-05-14" })
         menu(gantt, "top")("addBar")
         expect(gantt.data().bars.at(-1)).toMatchObject({ taskId: "top", start: "2026-05-07" })
+    })
+    it("最後のバーが期間の終わりまであっても、重ならないように足す", () => {
+        const gantt = setup({ components: { BarEditor: null }, endDate: "2026-05-13" })
+        menu(gantt, "last")("addBar")
+        expect(gantt.data().bars.at(-1)).toMatchObject({ start: "2026-05-14" })
+        expect(gantt.onNotice).toHaveBeenLastCalledWith("表示している期間の外にあります。")
+    })
+    it("Esc で、選択を外し、モードを選択に戻す", () => {
+        const { key, view } = setup({
+            defaultMode: "link",
+            defaultSelection: { type: "bar", id: "b1" },
+        })
+        expect(key("Escape")).toBe(true)
+        expect(view().selection).toBeNull()
+        expect(key("Escape")).toBe(true)
+        expect(view().mode).toBe("select")
+        expect(key("Escape")).toBe(false)
+    })
+    it("何も選んでいなくても、Alt+← で前のページへ戻らせない", () => {
+        const { key } = setup()
+        expect(key("ArrowLeft", { altKey: true })).toBe(true)
     })
     it("バーのメニューから矢印を引き、消す", async () => {
         const gantt = setup()
@@ -390,6 +600,19 @@ describe("矢印の種類", () => {
 })
 
 describe("表示する期間と高さ", () => {
+    it("年を打ち間違えたデータがあっても、ほかのデータが見える", () => {
+        const wrong = [
+            bar("x", "top", "0202-05-01", "0202-05-02"),
+            bar("y", "top", "0202-05-01", "2026-05-02"),
+        ]
+        const defaultData = { ...DATA, bars: [...DATA.bars, ...wrong] }
+        for (const scale of ["day", "week", "month"] as const) {
+            const { view } = setup({ defaultData, startDate: undefined, endDate: undefined, scale })
+            const { timeline } = view()
+            expect(formatDay(timeline.start) >= "2026-03-28").toBe(true)
+            expect(formatDay(timeline.end)).toMatch(/^2026-0[67]/)
+        }
+    })
     it("期間が自動なら、最初のバーを前の月へ動かせる", () => {
         const defaultData = { ...DATA, bars: [bar("b1", "child", "2026-05-03", "2026-05-05")] }
         const { view, drag, find } = setup({ defaultData, startDate: undefined })

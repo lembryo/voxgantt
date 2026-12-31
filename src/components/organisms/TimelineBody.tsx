@@ -1,11 +1,11 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react"
-import { describeBar, isLocked, taskOf } from "../../engine/view"
+import { describeBar, isLocked, linkTarget, taskOf } from "../../engine/view"
 import { useGantt } from "../../hooks/useGantt"
 import { readTarget, useTimelineDrag } from "../../hooks/useTimelineDrag"
 import { visibleColumns, visibleRows } from "../../hooks/useViewport"
 import { barRange, type PlacedBar } from "../../model/bars"
 import { formatDay } from "../../model/dates"
-import { barRect, rangeRect, type Row } from "../../model/layout"
+import { barRect, crowdedSides, rangeRect, type BarRect, type Row } from "../../model/layout"
 import { linkPath, linkSides, linkTypeOf, type Side } from "../../model/links"
 import { clamp, type DayRange } from "../../model/timeline"
 import type { GanttBar } from "../../types"
@@ -19,6 +19,9 @@ type Cell = { row: Row; day: number }
 const NEW_BAR: GanttBar = { id: "", taskId: "", start: "" }
 
 const SIDES: Side[] = ["start", "end"]
+
+/** 見本の中に日付が収まらない幅(px)。これより狭ければ、日付を上に出す。 */
+const NARROW_GHOST = 100
 
 /** 日程の本体（マス目・バー・矢印）。 */
 export const TimelineBody = () => {
@@ -71,7 +74,7 @@ export const TimelineBody = () => {
         const barId = readTarget(e.target, "bar")
         const cell = cellAt(e)
         if (barId !== undefined) {
-            if (mode === "select") actions.openBar(barId)
+            actions.openBar(barId)
             return
         }
         if (!cell || readTarget(e.target, "link") !== undefined) return
@@ -121,11 +124,13 @@ export const TimelineBody = () => {
     ) => {
         const rect = rangeRect(timeline, layout, row, range, lane, bar.milestone)
         if (!rect) return null
+        const dates = view.format.range(range.start, range.end)
         return (
             <BarView
                 bar={bar}
                 task={row.node.task}
-                label={view.format.range(range.start, range.end)}
+                label={dates}
+                caption={rect.width < NARROW_GHOST && !bar.milestone ? dates : undefined}
                 rect={rect}
                 ghost={blocked ? "blocked" : "ok"}
                 Content={props.components?.BarContent}
@@ -142,10 +147,10 @@ export const TimelineBody = () => {
             return renderGhost(source?.bar ?? NEW_BAR, range, row, blocked, lane)
         }
         const length = pasting && hover && !preview ? barRange(pasting) : null
-        if (!length || !pasting || !hover) return null
+        if (!length || !pasting || !hover || !showBars) return null
         const { id } = hover.row.node.task
         const range = { start: hover.day, end: hover.day + length.end - length.start }
-        const blocked = !actions.canPaste(id) || actions.overlapError(id, range) !== null
+        const blocked = !actions.canPaste(id, pasting) || actions.overlapError(id, range) !== null
         return renderGhost(pasting, range, hover.row, blocked)
     }
 
@@ -161,17 +166,24 @@ export const TimelineBody = () => {
     }
 
     // --- バー ---
-    const linkTarget = preview?.type === "link" ? preview.target?.bar.id : undefined
+    const linkedTo = preview?.type === "link" ? preview.target?.bar.id : undefined
     const moving = preview?.type === "place" && !preview.copy ? preview.source?.bar.id : undefined
 
     const dots = SIDES.filter((side) =>
         view.linkTypes.some((type) => linkSides(type).from === side),
     )
 
-    const renderBar = (placed: PlacedBar, row: Row) => {
-        const { bar } = placed
+    const renderBars = (row: Row) => {
+        const group = bars.byTask.get(row.node.task.id)?.bars ?? []
+        const items = group.map((placed) => ({ placed, rect: barRect(timeline, layout, placed) }))
+        const crowded = crowdedSides(items)
+        return items.map(({ placed, rect }) =>
+            renderBar(placed, row, rect, crowded.get(placed.bar.id)),
+        )
+    }
+
+    const renderBar = ({ bar }: PlacedBar, row: Row, rect: BarRect | null, crowded?: Side[]) => {
         const { task } = row.node
-        const rect = barRect(timeline, layout, placed)
         if (!rect || rect.x + rect.width < viewport.left || rect.x > viewport.right) return null
         const target = { task, bar }
         return (
@@ -186,10 +198,11 @@ export const TimelineBody = () => {
                 dimmed={moving === bar.id}
                 copied={copied?.id === bar.id || linking === bar.id}
                 locked={isLocked(view, task, bar)}
-                target={linkTarget === bar.id ? (preview?.blocked ? "blocked" : "ok") : undefined}
+                target={linkedTo === bar.id ? (preview?.blocked ? "blocked" : "ok") : undefined}
                 movable={can("barMove", target)}
                 resizable={mode === "select" && !bar.milestone && can("barResize", target)}
                 dots={mode !== "copy" && can("linkCreate", target) ? dots : undefined}
+                crowded={crowded}
                 Content={props.components?.BarContent}
             />
         )
@@ -233,10 +246,7 @@ export const TimelineBody = () => {
             {props.showToday !== false && today >= timeline.start && today <= timeline.end && (
                 <div className="vox-gantt-today" style={{ left: timeline.xOf(today + 0.5) }} />
             )}
-            {showBars &&
-                rows.flatMap((row) =>
-                    bars.byTask.get(row.node.task.id)?.bars.map((placed) => renderBar(placed, row)),
-                )}
+            {showBars && rows.flatMap(renderBars)}
             <svg
                 className="vox-gantt-links"
                 width={timeline.width}
@@ -253,7 +263,7 @@ export const TimelineBody = () => {
                 ))}
                 {renderLinkPreview()}
             </svg>
-            {selectedLink && can("linkDelete") && (
+            {selectedLink && can("linkDelete", linkTarget(view, selectedLink.link)) && (
                 <IconButton
                     className="vox-gantt-link-delete"
                     icon="close"
@@ -264,6 +274,13 @@ export const TimelineBody = () => {
                     onPointerDown={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => e.stopPropagation()}
                     onClick={() => void actions.deleteLink(selectedLink.link.id)}
+                    onContextMenu={(e) => {
+                        // 矢印の真ん中に重なるので、矢印の上と同じメニューを出す。
+                        e.preventDefault()
+                        e.stopPropagation()
+                        const { link } = selectedLink
+                        actions.openMenu({ type: "link", link }, e.clientX, e.clientY)
+                    }}
                 />
             )}
             {renderPlacePreview()}

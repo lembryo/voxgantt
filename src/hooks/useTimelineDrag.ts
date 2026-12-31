@@ -1,6 +1,7 @@
 import { useState, type PointerEvent } from "react"
 import {
     beginGesture,
+    explainRefusal,
     finishGesture,
     previewGesture,
     type GesturePreview,
@@ -37,18 +38,13 @@ export const useTimelineDrag = () => {
         const { selection } = view
         const selected = selection?.type === "bar" && selection.id === barId
         const grabbed = (e.pointerType !== "touch" || selected) && linkId === undefined
-        const gesture = grabbed
-            ? beginGesture(
-                  view,
-                  {
-                      barId,
-                      edge: readTarget(e.target, "edge") as Side | undefined,
-                      dot: readTarget(e.target, "dot") as Side | undefined,
-                      copyKey: e.ctrlKey || e.metaKey,
-                  },
-                  origin,
-              )
-            : null
+        const grip = {
+            barId,
+            edge: readTarget(e.target, "edge") as Side | undefined,
+            dot: readTarget(e.target, "dot") as Side | undefined,
+            copyKey: e.ctrlKey || e.metaKey,
+        }
+        const gesture = grabbed ? beginGesture(view, grip, origin) : null
 
         const click = () => {
             const bar = barId === undefined ? undefined : view.bars.byId.get(barId)?.bar
@@ -67,11 +63,16 @@ export const useTimelineDrag = () => {
         }
 
         let latest: GesturePreview | null = null
+        let refused = false
         trackPointer(e, {
             scroller: scrollerRef.current,
             inset: { left: tableWidth, top: headRef.current?.offsetHeight ?? 0 },
             onMove: (clientX, clientY) => {
-                if (!gesture) return
+                if (!gesture) {
+                    if (grabbed && !refused) explainRefusal(getView(), actions, grip, origin)
+                    refused = true
+                    return
+                }
                 if (!latest && barId !== undefined) actions.select({ type: "bar", id: barId })
                 latest = previewGesture(
                     getView(),

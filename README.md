@@ -19,7 +19,7 @@ An interactive Gantt chart for React 19. Give it plain data; it gives you back n
 npm install @lembryo/voxgantt
 ```
 
-React 19 or later is required. The styles use `light-dark()`: Chrome 123, Edge 123, Firefox 120, Safari 17.5 or later.
+React 19 or later is required. Supported browsers: Chrome 123, Edge 123, Firefox 125, Safari 17.5 or later.
 
 ## Quick start
 

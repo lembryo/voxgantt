@@ -26,6 +26,10 @@ type Props = {
     resizable?: boolean
     /** 矢印を引き出せる端。 */
     dots?: Side[]
+    /** 隣のバーが近く、点が重なる端。 */
+    crowded?: Side[]
+    /** 補足の代わりに、上に出す文字。狭い見本の日付に使う。 */
+    caption?: string
     /** 編集禁止の印を付ける。 */
     locked?: boolean
     Content?: ComponentType<BarContentProps>
@@ -42,6 +46,7 @@ export const BarView = (props: Props) => {
         height: rect.height,
         ...(color && { "--vox-bar-color": color, "--vox-bar-text": readableText(color) }),
     } as CSSProperties
+    const note = props.caption ?? bar.note
     const progress = Math.min(100, Math.max(0, bar.progress ?? 0))
     const identity = ghost
         ? { "aria-hidden": true, "data-ghost": ghost }
@@ -78,15 +83,21 @@ export const BarView = (props: Props) => {
                 )}
                 <Content bar={bar} task={task} label={label} />
             </div>
-            {bar.note && <span className="vox-gantt-bar-note">{bar.note}</span>}
-            {props.resizable && (
-                <>
-                    <span className="vox-gantt-bar-edge" data-vox-edge="start" />
-                    <span className="vox-gantt-bar-edge" data-vox-edge="end" />
-                </>
+            {note && <span className="vox-gantt-bar-note">{note}</span>}
+            {/* 期間の外へ続く側は、本当の端が見えていないので、伸縮させない。 */}
+            {props.resizable && !rect.clippedStart && (
+                <span className="vox-gantt-bar-edge" data-vox-edge="start" />
+            )}
+            {props.resizable && !rect.clippedEnd && (
+                <span className="vox-gantt-bar-edge" data-vox-edge="end" />
             )}
             {props.dots?.map((side) => (
-                <span key={side} className="vox-gantt-bar-dot" data-vox-dot={side} />
+                <span
+                    key={side}
+                    className="vox-gantt-bar-dot"
+                    data-vox-dot={side}
+                    data-crowded={props.crowded?.includes(side) || undefined}
+                />
             ))}
         </div>
     )

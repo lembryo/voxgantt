@@ -28,7 +28,8 @@ export const Menu = ({ menu, label, onClose }: Props) => {
     // メニューの外を触ったら閉じる。
     useEffect(() => {
         const onOutside = (e: Event) => {
-            if (!(e.target instanceof Node && ref.current?.contains(e.target))) onClose(false)
+            // Shadow DOM の中では、target が外側の要素に見える。通った道筋で調べる。
+            if (!ref.current || !e.composedPath().includes(ref.current)) onClose(false)
         }
         const onBlur = () => onClose(false)
         document.addEventListener("pointerdown", onOutside, true)
@@ -46,7 +47,7 @@ export const Menu = ({ menu, label, onClose }: Props) => {
         const items = [
             ...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
         ]
-        const index = items.findIndex((item) => item === document.activeElement)
+        const index = items.findIndex((item) => item.matches(":focus"))
         const focus = (i: number) => items[(i + items.length) % items.length]?.focus()
         if (e.key === "ArrowDown") focus(index + 1)
         else if (e.key === "ArrowUp") focus(index < 0 ? -1 : index - 1)

@@ -111,6 +111,7 @@ export type GanttChangeType =
     | "bar.update"
     | "bar.delete"
     | "link.add"
+    | "link.update"
     | "link.delete"
     | "event.add"
     | "event.update"
@@ -156,8 +157,18 @@ export type GanttMode = "select" | "link" | "copy"
 
 export type GanttSelection = { type: "task" | "bar" | "link"; id: string } | null
 
-/** 操作の対象。新しく作るときなど、対象がまだ無いものは undefined。 */
-export type GanttFeatureTarget = { task?: GanttTask; bar?: GanttBar }
+/**
+ * 操作の対象。新しく作るときなど、対象がまだ無いものは undefined。
+ * - taskAdd の task は、足す先の親（最上位なら undefined）
+ * - 貼り付けのときの barCopy は、bar がコピー元、task が貼る先の行
+ * - 矢印の操作の bar と task は、出発側のもの
+ */
+export type GanttFeatureTarget = {
+    task?: GanttTask
+    bar?: GanttBar
+    link?: GanttLink
+    event?: GanttEvent
+}
 
 /** 操作ごとの可否。関数にすると、対象ごとに決められる。 */
 export type GanttFeature = boolean | ((target: GanttFeatureTarget) => boolean)
@@ -308,6 +319,8 @@ export type GanttLabels = {
     addTask: string
     addChild: string
     insertBelow: string
+    /** 行と行の間の「＋」。 */
+    insertHere: string
     rename: string
     duplicate: string
     moveUp: string
@@ -325,6 +338,12 @@ export type GanttLabels = {
     linkFrom: string
     /** バーのメニューから矢印を消す。{name} がつながる相手になる。 */
     unlink: string
+    /** 矢印の種類を変える。{type} が linkFS などの文言になる。 */
+    changeLinkType: string
+    linkFS: string
+    linkSS: string
+    linkFF: string
+    linkSF: string
     /** 編集できない行やバーに付ける印の説明。 */
     locked: string
 
@@ -345,6 +364,15 @@ export type GanttLabels = {
     variantSolid: string
     variantDashed: string
     defaultColor: string
+    /** 既定の色の名前。読み上げと吹き出しに使う。 */
+    colorBlue: string
+    colorGreen: string
+    colorYellow: string
+    colorRed: string
+    colorPurple: string
+    colorOrange: string
+    colorTeal: string
+    colorGray: string
     save: string
     add: string
     cancel: string
@@ -369,6 +397,8 @@ export type GanttLabels = {
     hintLinkFrom: string
     /** 表示する期間の外に置いたとき。 */
     outsidePeriod: string
+    /** バーを隠している間に、バーを足そうとしたとき。 */
+    barsHidden: string
     splitter: string
 }
 
@@ -401,7 +431,7 @@ export type GanttOptions = {
     /**
      * 反映の直前。false で取り消し、文字列はその理由を出して取り消し、データを返すと差し替え。
      * 変更前のデータ（change.previous）を返しても取り消しになる。
-     * undo / redo では呼ばれない。
+     * undo / redo では呼ばれない。結果を待つ処理（async 関数）は使えない。
      */
     onBeforeChange?: (next: GanttData, change: GanttChange) => GanttData | boolean | string | void
     /** 表示専用の目安の枠。 */
@@ -413,9 +443,12 @@ export type GanttOptions = {
     /** 表示する期間。省略した側はデータから決め、前後に 1 か月の余裕を持たせる。 */
     startDate?: DateString
     endDate?: DateString
-    /** 最初に表示する日。既定は今日（期間の外なら、最初のデータの日）。 */
+    /**
+     * 最初に表示する日。既定は今日。
+     * 今日が期間の外なら、最初のデータの日（startDate を渡したときは期間の先頭）。
+     */
     initialDate?: DateString
-    /** 今日とみなす日。既定は利用者の時計の日付。 */
+    /** 今日とみなす日。既定は利用者の時計の日付。サーバー側でも描くなら渡す。 */
     today?: DateString
     scale?: GanttScale
     defaultScale?: GanttScale
@@ -428,7 +461,7 @@ export type GanttOptions = {
     columnsPerMonth?: 1 | 2 | 4
     /** 1 列の幅(px)。目盛りごとに変えるときは表で渡す。 */
     columnWidth?: number | Partial<Record<GanttScale, number>>
-    /** ドラッグの刻み。既定 "day"。"column" は目盛りの列に合わせる。 */
+    /** 移動と伸縮の刻み。既定 "day"。"column" は目盛りの列に合わせる。新しいバーは、いつも列に合わせる。 */
     snap?: "day" | "column"
     holidays?: GanttHoliday[]
     /** 色を付ける曜日。既定 [0, 6]。 */

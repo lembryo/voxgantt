@@ -11,6 +11,7 @@ import {
     insertTask,
     moveTask as relocateTask,
     removeById,
+    sameData,
     stepTarget,
     upsert,
     type DropPosition,
@@ -36,8 +37,8 @@ import type {
     GanttTask,
 } from "../types"
 import { defaultMenuItems } from "./menu"
-import type { EngineState, OwnValues, Reveal } from "./state"
-import { isLocked, taskOf, type GanttView } from "./view"
+import type { AddedRow, EngineState, OwnValues, Reveal } from "./state"
+import { isLocked, linkTarget, taskOf, type GanttView } from "./view"
 
 type Host = {
     view: () => GanttView
@@ -47,7 +48,12 @@ type Host = {
 /** 受け付けなかった理由。受け付けたら null。理由を伝えないときは空文字。 */
 type Rejection = string | null
 
-const MAX_HISTORY = 100
+/** 元に戻せる回数。 */
+const MAX_UNDO = 100
+
+/** onBeforeChange が返したデータか。async 関数の Promise などを、データとして扱わないため。 */
+const isData = (value: object): value is GanttData =>
+    "tasks" in value && Array.isArray(value.tasks) && "bars" in value && Array.isArray(value.bars)
 
 /** crypto.randomUUID は https と localhost でしか使えないので、無ければ同じ長さの乱数にする。 */
 const randomId = (): string =>
@@ -117,6 +123,12 @@ export const createActions = ({ view, patch }: Host) => {
         view().options.onNotice?.(message)
     }
 
+    /** いまのお知らせを、次の選択で消さない。欄の外を押して終えたとき、その押下で消えるため。 */
+    const keepNotice = () => {
+        const { notice } = view().state
+        if (notice) patch({ notice: { ...notice, keep: true } })
+    }
+
     /** 編集禁止のために何も起きないとき、その理由を伝える。 */
     const explainLock = (task?: GanttTask, bar?: GanttBar) => {
         if (isLocked(view(), task, bar)) notify(view().labels.errorReadOnly)
@@ -136,8 +148,20 @@ export const createActions = ({ view, patch }: Host) => {
 
     // --- データの変更 ---
 
-    /** 新しいデータを反映する。undo / redo を除き、変更は必ずここを通る。 */
-    const commit = (proposed: GanttData, type: GanttChangeType, id?: string): Rejection => {
+    const historyPosition = (entries: GanttData[], data: GanttData): number =>
+        entries.findLastIndex((entry) => sameData(entry, data))
+
+    /**
+     * 新しいデータを反映する。undo / redo を除き、変更は必ずここを通る。
+     * replaced は、履歴の新しいほうから置き換える数。続いた変更を、1 回で元に戻せるようにする。
+     * 断られた理由は、ここで伝える。
+     */
+    const commit = (
+        proposed: GanttData,
+        type: GanttChangeType,
+        id?: string,
+        replaced = 0,
+    ): Rejection => {
         const { data: previous, options, state } = view()
         if (proposed === previous) return null
         let next = proposed
@@ -151,15 +175,21 @@ export const createActions = ({ view, patch }: Host) => {
         }
         // 型では禁じているが、JavaScript からは null も届く。何も返さないのと同じに扱う。
         if (typeof verdict === "object" && verdict !== null) {
+            if (!isData(verdict)) {
+                console.error(
+                    "voxgantt: onBeforeChange must return GanttData, a boolean, a string or nothing. Async functions are not supported.",
+                )
+                return ""
+            }
             next = verdict
             change = createChange(type, id, previous, next)
         }
 
         const { entries } = state.history
-        const position = entries.lastIndexOf(previous)
-        const past = position < 0 ? [previous] : entries.slice(0, position + 1)
+        const position = historyPosition(entries, previous)
+        const past = position < 0 ? [previous] : entries.slice(0, position + 1 - replaced)
         patch({
-            history: { entries: [...past, next].slice(-MAX_HISTORY), canRedo: false },
+            history: { entries: [...past, next].slice(-MAX_UNDO - 1), canRedo: false },
             notice: null,
             ...(options.data === undefined && { data: next }),
         })
@@ -171,7 +201,7 @@ export const createActions = ({ view, patch }: Host) => {
         const { data: previous, options, state, canUndo, canRedo } = view()
         if (!(type === "undo" ? canUndo : canRedo)) return
         const { history } = state
-        const position = history.entries.lastIndexOf(previous)
+        const position = historyPosition(history.entries, previous)
         // まだ戻していないのに先があれば、ホストが反映しなかった変更。やり直せないよう、ここで捨てる。
         const entries = history.canRedo ? history.entries : history.entries.slice(0, position + 1)
         const next = entries[position + (type === "undo" ? -1 : 1)]
@@ -198,7 +228,7 @@ export const createActions = ({ view, patch }: Host) => {
         }
         const { added, updated, removed } = diff.events
         const day = parseDay([...added, ...updated, ...removed][0]?.date)
-        if (day !== null) reveal({ type: "date", day })
+        if (day !== null) reveal({ type: "date", day, ifHidden: true })
     }
 
     // --- 表示 ---
@@ -206,13 +236,17 @@ export const createActions = ({ view, patch }: Host) => {
     const select = (selection: GanttSelection) => {
         const { state, options } = view()
         const current = options.selection === undefined ? state.selection : options.selection
-        if (state.notice !== null) patch({ notice: null })
+        const { notice } = state
+        if (notice) patch({ notice: notice.keep ? { ...notice, keep: false } : null })
         if (current?.type === selection?.type && current?.id === selection?.id) return
         setOwn("selection", selection, options.onSelectionChange)
     }
 
-    const setCollapsed = (ids: string[]) =>
-        setOwn("collapsedIds", ids, view().options.onCollapsedChange)
+    const setCollapsed = (ids: string[]) => {
+        const { collapsed, collapsedIds, options } = view()
+        if (ids.length === collapsedIds.length && ids.every((id) => collapsed.has(id))) return
+        setOwn("collapsedIds", ids, options.onCollapsedChange)
+    }
 
     const expand = (ids: string[]) => {
         const { collapsed, collapsedIds } = view()
@@ -229,6 +263,21 @@ export const createActions = ({ view, patch }: Host) => {
             if (taskId !== undefined) expand(ancestorIds(tree, taskId))
         }
         patch({ reveal: { ...target } })
+    }
+
+    /** 決められた期間の外に置いたものは見せられないので、そう伝える。 */
+    const tellOutside = (range: DayRange) => {
+        const { options, timeline, labels } = view()
+        const before = parseDay(options.startDate) !== null && range.end < timeline.start
+        const after = parseDay(options.endDate) !== null && range.start > timeline.end
+        if (before || after) notify(labels.outsidePeriod)
+    }
+
+    /** 今日を見せる。期間の外なら、近い側の端を見せて、そう伝える。 */
+    const showToday = () => {
+        const { today, timeline, labels } = view()
+        reveal({ type: "date", day: today })
+        if (today < timeline.start || today > timeline.end) notify(labels.outsidePeriod)
     }
 
     /** 削除してよいかを利用者に聞く。 */
@@ -264,7 +313,7 @@ export const createActions = ({ view, patch }: Host) => {
 
     /** 行を足して、そのまま名前の入力に入る。 */
     const addTask = (place?: { targetId: string; position: DropPosition }) => {
-        const { data, tree, can, labels } = view()
+        const { data, tree, can, labels, selection } = view()
         const parentId = place && parentAt(place.targetId, place.position)
         if (!can("taskAdd", { task: taskOf(view(), parentId ?? undefined) })) return
         const task = { id: createId("task"), name: labels.newTask }
@@ -275,29 +324,65 @@ export const createActions = ({ view, patch }: Host) => {
         // ホストがまだデータを戻していないことがあるので、行を探さずに印だけを付ける。
         const named = view().columns.some(({ id, parse }) => id === "name" && parse)
         if (named && can("taskEdit", { task })) {
-            patch({ editing: { taskId: task.id, columnId: "name" } })
+            const added = { before: data, selection }
+            patch({ editing: { taskId: task.id, columnId: "name", added } })
         }
     }
 
-    /** 入力欄の文字を反映する。 */
-    const submitEditing = (text: string): Rejection => {
-        const { state, columns, tree, data, columnContext } = view()
+    /** 行を足した直後のままで、ほかの変更が入っていないか。 */
+    const isJustAdded = ({ before }: AddedRow): boolean => {
+        const { data, state } = view()
+        const { entries } = state.history
+        const previous = entries[historyPosition(entries, data) - 1]
+        return previous !== undefined && sameData(previous, before)
+    }
+
+    /** 入力をやめる。discard で、足したばかりの行も取り消す。 */
+    const cancelEditing = (discard = false) => {
+        const { data, tree, can, state } = view()
+        const { editing } = state
+        patch({ editing: null })
+        const task = taskOf(view(), editing?.taskId)
+        if (!discard || !editing?.added || !task || !can("taskDelete", { task })) return
+        const { added } = editing
+        const next = isJustAdded(added)
+            ? commit(added.before, "task.delete", task.id, 2)
+            : commit(removeTask(data, tree, task.id), "task.delete", task.id)
+        if (next === null) select(added.selection)
+    }
+
+    /**
+     * 入力欄の文字を反映する。受け付けなければ、理由を伝える。
+     * leaving は、欄の外を押すなどして、入力を終えるとき。
+     */
+    const submitEditing = (text: string, leaving = false): Rejection => {
+        const { state, columns, tree, data, columnContext, can, labels } = view()
         const { editing } = state
         const node = editing && tree.byId.get(editing.taskId)
         const column = columns.find(({ id }) => id === editing?.columnId)
         if (!node || !column?.parse) return null
+        const refuse = (reason: string): Rejection => {
+            notify(reason)
+            if (leaving) keepNotice()
+            return reason
+        }
         const context = columnContext(node)
         // 文字が同じなら変更ではない。parse は新しいオブジェクトを返すので、結果では見分けられない。
         if (text === String(column.value?.(context) ?? "")) {
             patch({ editing: null })
             return null
         }
+        // 入力している間に、編集を止められていることがある。
+        if (!can("taskEdit", { task: node.task })) return refuse(labels.errorReadOnly)
         const result = column.parse(text, context)
-        if (typeof result === "string") return result
+        if (typeof result === "string") return refuse(result)
         const tasks = upsert(data.tasks, { ...node.task, ...result, id: node.task.id })
         const next = tasks === data.tasks ? data : { ...data, tasks }
-        const rejected = commit(next, "task.update", node.task.id)
+        // 足した行に名前を付けるまでを、1 回で元に戻せるようにする。
+        const replaced = editing.added && isJustAdded(editing.added) ? 1 : 0
+        const rejected = commit(next, "task.update", node.task.id, replaced)
         if (rejected === null) patch({ editing: null })
+        else if (rejected && leaving) keepNotice()
         return rejected
     }
 
@@ -351,7 +436,9 @@ export const createActions = ({ view, patch }: Host) => {
             nodes.every(
                 ({ task }) =>
                     can("taskDelete", { task }) &&
-                    !bars.byTask.get(task.id)?.bars.some(({ bar }) => bar.readOnly),
+                    (bars.byTask.get(task.id)?.bars ?? []).every(({ bar }) =>
+                        can("barDelete", { bar, task }),
+                    ),
             )
         )
     }
@@ -391,35 +478,49 @@ export const createActions = ({ view, patch }: Host) => {
         return hasOverlap(bars, taskId, range, exceptId) ? labels.errorOverlap : null
     }
 
-    const commitBar = (bar: GanttBar, type: "bar.add" | "bar.update"): Rejection => {
-        const { data, tree, labels } = view()
+    /** そのバーを保存できない理由。 */
+    const barError = (bar: GanttBar, isNew: boolean): Rejection => {
+        const { data, labels } = view()
+        const current = isNew ? undefined : data.bars.find(({ id }) => id === bar.id)
+        const task = taskOf(view(), bar.taskId)
         // 編集画面を開いている間に、外で消されていることがある。
-        const exists = type === "bar.add" || data.bars.some(({ id }) => id === bar.id)
-        if (!exists || !tree.byId.has(bar.taskId)) return labels.errorGone
+        if (!task || (!isNew && !current)) return labels.errorGone
+        if (task.readOnly && current?.taskId !== bar.taskId) return labels.errorReadOnly
         const range = barRange(bar)
         if (!range) return labels.errorDate
         const reversed = !bar.milestone && bar.end !== undefined && bar.end < bar.start
         if (reversed) return labels.errorDates
-        const error = overlapError(bar.taskId, range, bar.id)
-        if (error) return error
+        return overlapError(bar.taskId, range, bar.id)
+    }
+
+    const commitBar = (bar: GanttBar, isNew: boolean): Rejection => {
+        const { data } = view()
         const bars = upsert(data.bars, bar)
-        return commit(bars === data.bars ? data : { ...data, bars }, type, bar.id)
+        const next = bars === data.bars ? data : { ...data, bars }
+        return commit(next, isNew ? "bar.add" : "bar.update", bar.id)
     }
 
     /** 編集画面を通さない変更。受け付けなければ、理由を画面に出す。 */
-    const applyBar = (bar: GanttBar, type: "bar.add" | "bar.update"): boolean => {
-        const rejected = commitBar(bar, type)
-        if (rejected) notify(rejected)
-        return rejected === null
+    const applyBar = (bar: GanttBar, isNew: boolean): boolean => {
+        const error = barError(bar, isNew)
+        if (error !== null) {
+            notify(error)
+            return false
+        }
+        return commitBar(bar, isNew) === null
     }
 
-    /** 置いたバーを見える位置に出す。決められた期間の外なら出せないので、そう伝える。 */
+    /** 置いたバーを見える位置に出す。 */
     const showPlaced = (id: string, range: DayRange) => {
         reveal({ type: "bar", id })
-        const { options, timeline, labels } = view()
-        const before = parseDay(options.startDate) !== null && range.end < timeline.start
-        const after = parseDay(options.endDate) !== null && range.start > timeline.end
-        if (before || after) notify(labels.outsidePeriod)
+        tellOutside(range)
+    }
+
+    /** バーを足せるか。隠している間は、足しても見えないので断る。 */
+    const canShowBar = (): boolean => {
+        const { showBars, labels } = view()
+        if (!showBars) notify(labels.barsHidden)
+        return showBars
     }
 
     /** 新しいバーを作る。編集画面があれば、保存するまで足さない。 */
@@ -431,10 +532,11 @@ export const createActions = ({ view, patch }: Host) => {
             explainLock(task)
             return
         }
+        if (!canShowBar()) return
         const bar = withRange({ id: createId("bar"), taskId, start: "", end: "" }, range)
         if (options.components?.BarEditor !== null) {
             patch({ dialog: { type: "bar", bar, task, isNew: true } })
-        } else if (applyBar(bar, "bar.add")) {
+        } else if (applyBar(bar, true)) {
             select({ type: "bar", id: bar.id })
             showPlaced(bar.id, range)
         }
@@ -443,10 +545,13 @@ export const createActions = ({ view, patch }: Host) => {
     /** 場所を指さずにバーを作る。その行の最後のバーの次の日、無ければ今日から始める。 */
     const addBar = (taskId: string) => {
         const { bars, timeline, today } = view()
-        const days = bars.byTask.get(taskId)?.bars.map(({ end }) => end + 1) ?? [today]
-        const day = clamp(Math.max(...days), timeline.start, timeline.end)
+        const own = bars.byTask.get(taskId)?.bars
+        // 最後のバーが期間の終わりまであれば、期間の外になる。重ねて置くよりは分かりやすい。
+        const day = own
+            ? own.reduce((next, { end }) => Math.max(next, end + 1), timeline.start)
+            : clamp(today, timeline.start, timeline.end)
         const { start, end } = timeline.columnAt(timeline.xOf(day))
-        createBar(taskId, { start: Math.max(start, day), end })
+        createBar(taskId, { start: Math.max(start, day), end: Math.max(end, day) })
     }
 
     const openBar = (id: string) => {
@@ -462,8 +567,17 @@ export const createActions = ({ view, patch }: Host) => {
     }
 
     const saveBar = (bar: GanttBar, isNew: boolean): Rejection => {
-        const placed = view().bars.byId.get(bar.id)
-        const rejected = commitBar(bar, isNew ? "bar.add" : "bar.update")
+        const { bars, can, labels } = view()
+        const placed = bars.byId.get(bar.id)
+        const error = barError(bar, isNew)
+        if (error !== null) return error
+        // 編集画面を開いている間に、編集を止められていることがある。
+        const current = placed?.bar ?? bar
+        const allowed = isNew
+            ? can("barCreate", { task: taskOf(view(), bar.taskId) })
+            : can("barEdit", { task: taskOf(view(), current.taskId), bar: current })
+        if (!allowed) return labels.errorReadOnly
+        const rejected = commitBar(bar, isNew)
         if (rejected !== null) return rejected
         select({ type: "bar", id: bar.id })
         const range = barRange(bar)
@@ -480,7 +594,7 @@ export const createActions = ({ view, patch }: Host) => {
         if (isSamePlace(placed, target, range)) return
         const task = taskOf(view(), target)
         if (task?.readOnly) explainLock(task)
-        else applyBar({ ...withRange(bar, range), taskId: target }, "bar.update")
+        else applyBar({ ...withRange(bar, range), taskId: target }, false)
     }
 
     /** 消せるなら、そのバー。 */
@@ -513,24 +627,26 @@ export const createActions = ({ view, patch }: Host) => {
         notify(labels.copied)
     }
 
-    const canPaste = (taskId: string): boolean => {
+    const canPaste = (taskId: string, source: GanttBar): boolean => {
         const task = taskOf(view(), taskId)
-        return task !== undefined && !task.readOnly && view().can("barCopy", { task })
+        return task !== undefined && !task.readOnly && view().can("barCopy", { task, bar: source })
     }
 
     /** コピーを、同じ日数で start から始まるように置く。 */
     const pasteBar = (source: GanttBar, taskId: string, start: number) => {
         const range = barRange(source)
         if (!range) return
-        if (!canPaste(taskId)) {
+        if (!canPaste(taskId, source)) {
             explainLock(taskOf(view(), taskId))
             return
         }
+        if (!canShowBar()) return
         const copy = compact({ ...source, id: createId("bar"), taskId, readOnly: undefined })
-        const bar = withRange(copy, { start, end: start + range.end - range.start })
-        if (!applyBar(bar, "bar.add")) return
+        const placed = { start, end: start + range.end - range.start }
+        const bar = withRange(copy, placed)
+        if (!applyBar(bar, true)) return
         select({ type: "bar", id: bar.id })
-        reveal({ type: "bar", id: bar.id })
+        showPlaced(bar.id, placed)
     }
 
     // --- 矢印 ---
@@ -575,8 +691,23 @@ export const createActions = ({ view, patch }: Host) => {
         if (!bars.byId.has(linking) || connect(linking, to, type)) patch({ linking: null })
     }
 
+    const findLink = (id: string) => view().data.links?.find((link) => link.id === id)
+
+    const canDeleteLink = (id: string): boolean => {
+        const link = findLink(id)
+        return link !== undefined && view().can("linkDelete", linkTarget(view(), link))
+    }
+
+    const setLinkType = (id: string, type: GanttLinkType) => {
+        const { data, can } = view()
+        const link = findLink(id)
+        if (!link || !can("linkCreate", linkTarget(view(), link))) return
+        const links = upsert(data.links ?? [], { ...link, type })
+        if (links !== data.links) commit({ ...data, links }, "link.update", id)
+    }
+
     const deleteLink = async (id: string) => {
-        if (!view().can("linkDelete") || !(await confirmDelete("other"))) return
+        if (!canDeleteLink(id) || !(await confirmDelete("other")) || !canDeleteLink(id)) return
         const { data } = view()
         const links = removeById(data.links ?? [], id)
         if (links !== data.links) commit({ ...data, links }, "link.delete", id)
@@ -594,22 +725,39 @@ export const createActions = ({ view, patch }: Host) => {
     const openEvent = (event: GanttEvent) => {
         const { can, options } = view()
         options.onEventClick?.(event)
-        if (!can("eventEdit") || options.components?.EventEditor === null) return
+        if (!can("eventEdit", { event }) || options.components?.EventEditor === null) return
         patch({ dialog: { type: "event", event, isNew: false } })
     }
 
+    const findEvent = (id: string) => view().data.events?.find((event) => event.id === id)
+
+    const canDeleteEvent = (id: string): boolean => {
+        const event = findEvent(id)
+        return event !== undefined && view().can("eventEdit", { event })
+    }
+
     const saveEvent = (event: GanttEvent, isNew: boolean): Rejection => {
-        const { data, labels } = view()
-        if (!isNew && !data.events?.some(({ id }) => id === event.id)) return labels.errorGone
+        const { data, labels, can } = view()
+        const current = isNew ? undefined : findEvent(event.id)
+        if (!isNew && !current) return labels.errorGone
+        if (!can("eventEdit", { event: current })) return labels.errorReadOnly
         if (!event.title.trim()) return labels.errorRequired
-        if (parseDay(event.date) === null) return labels.errorDate
+        const day = parseDay(event.date)
+        if (day === null) return labels.errorDate
         const events = upsert(data.events ?? [], event)
         const next = events === data.events ? data : { ...data, events }
-        return commit(next, isNew ? "event.add" : "event.update", event.id)
+        const rejected = commit(next, isNew ? "event.add" : "event.update", event.id)
+        if (rejected === null && current?.date !== event.date) {
+            reveal({ type: "date", day, ifHidden: true })
+            tellOutside({ start: day, end: day })
+        }
+        return rejected
     }
 
     const deleteEvent = async (id: string): Promise<boolean> => {
-        if (!view().can("eventEdit") || !(await confirmDelete("other"))) return false
+        if (!canDeleteEvent(id) || !(await confirmDelete("other")) || !canDeleteEvent(id)) {
+            return false
+        }
         const { data } = view()
         const events = removeById(data.events ?? [], id)
         const next = events === data.events ? data : { ...data, events }
@@ -633,6 +781,7 @@ export const createActions = ({ view, patch }: Host) => {
         clearNotice: () => patch({ notice: null }),
         select,
         reveal,
+        showToday,
         setScale: (scale: GanttScale) => setOwn("scale", scale, view().options.onScaleChange),
         setMode: (mode: GanttMode) => {
             patch({ notice: null, copied: null, linking: null })
@@ -653,7 +802,7 @@ export const createActions = ({ view, patch }: Host) => {
 
         startEditing,
         submitEditing,
-        cancelEditing: () => patch({ editing: null }),
+        cancelEditing,
         addTask,
         canEnter,
         moveTask,
@@ -680,6 +829,7 @@ export const createActions = ({ view, patch }: Host) => {
         startLink,
         finishLink,
         cancelLink: () => patch({ linking: null, notice: null }),
+        setLinkType,
         deleteLink,
 
         createEvent,

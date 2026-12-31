@@ -38,13 +38,13 @@ const assignLanes = (bars: PlacedBar[]): number => {
     return laneEnds.length
 }
 
-/** 日付の読めないバーは描けないので、ここで外す。 */
+/** 日付の読めないバーと、同じ id で後にあるバーは描けないので、ここで外す。 */
 export const indexBars = (bars: GanttBar[]): BarIndex => {
     const byTask = new Map<string, TaskBars>()
     const byId = new Map<string, PlacedBar>()
     for (const bar of bars) {
         const range = barRange(bar)
-        if (!range) continue
+        if (!range || byId.has(bar.id)) continue
         const placed: PlacedBar = { bar, ...range, lane: 0 }
         byId.set(bar.id, placed)
         const group = byTask.get(bar.taskId)

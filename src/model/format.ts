@@ -18,6 +18,15 @@ export type DateFormatter = {
     tier: (unit: HeaderTier["unit"], day: number) => string
 }
 
+/** 使える言語名にする。"ja_JP" のような書き方は直し、読めないものは英語にする。 */
+export const resolveLocale = (locale = "en"): string => {
+    try {
+        return Intl.getCanonicalLocales(locale.replaceAll("_", "-"))[0] ?? "en"
+    } catch {
+        return "en"
+    }
+}
+
 export const createFormatter = (locale: string): DateFormatter => {
     const make = (options: Intl.DateTimeFormatOptions) => {
         const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })

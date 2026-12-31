@@ -95,6 +95,10 @@
     position: fixed;
     inset: 0;
     z-index: 1000;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
     border: 0;
     border-radius: 0;
 }
@@ -261,8 +265,8 @@
     position: absolute;
     inset: 0;
     overflow: auto;
-    /* 端まで来ても、ページや履歴のスクロールにつながらないようにする。 */
-    overscroll-behavior: contain;
+    /* 横は、端まで来ても履歴の「戻る」につながらないようにする。縦は、ページのスクロールに続ける。 */
+    overscroll-behavior: contain auto;
     /* ダブルタップを拡大ではなく操作に使う（2 本指の拡大はできる）。 */
     touch-action: manipulation;
     outline: none;
@@ -584,12 +588,6 @@
     padding: 0 6px;
 }
 
-/* 表を狭めたときは、名前を残して右の列から隠す。 */
-.vox-gantt-cell:first-child,
-.vox-gantt-head-cell:first-child {
-    min-width: min(140px, var(--_table-width));
-}
-
 .vox-gantt-cell:first-child {
     position: relative;
     padding-left: 0;
@@ -700,6 +698,11 @@
     background: var(--_color-bg);
     opacity: 0;
     pointer-events: none;
+}
+
+/* 表からはみ出した分は切れるので、いちばん下の行では内側に置く。 */
+.vox-gantt-row[data-last] .vox-gantt-insert {
+    bottom: 1px;
 }
 
 .vox-gantt-row:hover .vox-gantt-insert {
@@ -1105,6 +1108,12 @@
 .vox-gantt-bar[data-selected] .vox-gantt-bar-dot,
 .vox-gantt-timeline[data-mode="link"] .vox-gantt-bar-dot {
     opacity: 1;
+}
+
+/* 隣のバーに重なる点は、自分のバーに触れている間だけ出す。隣の端をつかめなくなるため。 */
+.vox-gantt-bar:not(:hover) .vox-gantt-bar-dot[data-crowded] {
+    opacity: 0;
+    pointer-events: none;
 }
 
 .vox-gantt-timeline[data-mode="link"] .vox-gantt-bar {

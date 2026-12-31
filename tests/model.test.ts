@@ -432,6 +432,7 @@ describe("行のドラッグ先", () => {
 
 it("背景に合わせて文字の色を選ぶ", () => {
     expect(readableText("#fff")).toBe("#1f2328")
-    expect(readableText("#1a8f63")).toBe("#ffffff")
+    expect(readableText("#17855c")).toBe("#ffffff")
+    expect(readableText("#e2711d")).toBe("#1f2328")
     expect(readableText("rebeccapurple")).toBeUndefined()
 })

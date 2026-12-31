@@ -19,8 +19,13 @@ export const TimelineHeader = () => {
             const day = parseDay(event.date)
             if (day === null || day < timeline.start || day > timeline.end) continue
             const { index } = timeline.columnAt(timeline.xOf(day + 0.5))
-            groups.set(index, [...(groups.get(index) ?? []), event])
+            const group = groups.get(index)
+            if (group) group.push(event)
+            else groups.set(index, [event])
         }
+        // 1 列に何日も入る目盛りでも、早い日から並べる。
+        const dayOf = ({ date }: GanttEvent) => parseDay(date) ?? 0
+        for (const group of groups.values()) group.sort((a, b) => dayOf(a) - dayOf(b))
         return groups
     }, [data.events, timeline])
 

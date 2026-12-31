@@ -21,11 +21,17 @@ it("React を書かずに、置く・変える・取り除く", () => {
     expect(bar()?.style.left).toBe(`${COLUMN}px`)
     expect(onChange).toHaveBeenCalledOnce()
 
-    act(() => gantt.undo())
+    drag(bar() as HTMLElement, [10, ROW * 1.5], [10 + COLUMN, ROW * 1.5])
+    // 続けて呼んでも、1 回ずつ効く
+    act(() => {
+        gantt.undo()
+        gantt.undo()
+    })
     expect(gantt.getData()).toBe(DATA)
     act(() => gantt.setOptions({ locale: "ja", data: { tasks: [], bars: [] } }))
     expect(container.textContent).toContain("作業項目がありません")
     act(() => gantt.destroy())
+    act(() => gantt.setOptions({ locale: "en" }))
     expect(container.innerHTML).toBe("")
     container.remove()
 })

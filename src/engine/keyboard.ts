@@ -129,7 +129,7 @@ export const handleKey = (input: KeyInput, view: GanttView, actions: GanttAction
             if (!altKey) return moveSideways(step)
             if (selected) nudgeBar(step)
             else if (node) actions.stepTask(node.task.id, step < 0 ? "outdent" : "indent")
-            else return false
+            // 何も選んでいなくても処理したことにする。ブラウザの「戻る」で画面を離れさせないため。
             return true
         }
         case "Home":
@@ -140,6 +140,8 @@ export const handleKey = (input: KeyInput, view: GanttView, actions: GanttAction
         case "F2":
             if (state.linking !== null) {
                 if (selected) actions.finishLink(selected.bar.id)
+            } else if (key === "Enter" && shiftKey && taskId !== undefined) {
+                actions.addTask({ targetId: taskId, position: "after" })
             } else if (selected) actions.openBar(selected.bar.id)
             else if (node) actions.startEditing(node.task.id)
             else return false
@@ -150,10 +152,11 @@ export const handleKey = (input: KeyInput, view: GanttView, actions: GanttAction
             actions.deleteSelection()
             return true
         case "Escape":
-            if (!selection && !state.copied && state.linking === null) return false
             if (state.linking !== null) actions.cancelLink()
             else if (state.copied) actions.clearCopied()
-            else actions.select(null)
+            else if (selection) actions.select(null)
+            else if (view.mode !== "select") actions.setMode("select")
+            else return false
             return true
         default:
             return false
